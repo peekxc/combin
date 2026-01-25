@@ -223,16 +223,19 @@ class CombinationIterator(Iterator):
 
 
 class Combinations(Iterable):
-	def __init__(self, seq: Sequence, k: int):  # support __getitem__
+	def __init__(self, seq: Sequence, k: int, batch_size: int = 1024):  # support __getitem__
 		self.seq = np.array(seq)
 		self.k = k
 
 	def __getitem__(self, key: int | slice) -> np.ndarray:
 		pass
 
-	# def batched(self, batch_size: int = 1024) :
-	# 	unrank_comb_lex
-	# 	# unrank_comb_lex()  # vectorized
+	def __iter__(self):
+		return CombinationIterator(self.seq, k=self.k, batch_size=self.batch_size)
+
+	def batched(self, batch_size: int = 1024):
+		unrank_comb_lex
+		# unrank_comb_lex()  # vectorized
 
 
 def comb_to_rank(
