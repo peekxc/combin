@@ -1,12 +1,5 @@
 import numpy as np
-from combin.graycode import (
-	ensure,
-	gray_code_check,
-	gray_code_enum,
-	gray_code_random,
-	gray_code_successor,
-	gray_code_unrank,
-)
+from combin.graycode import gray_code_check, gray_code_count, gray_code_random, gray_code_successor, gray_code_unrank
 
 
 def collect_by_successor(n: int) -> np.ndarray:
@@ -54,9 +47,9 @@ def test_gray_code_check():
 
 
 def test_gray_code_enum():
-	assert gray_code_enum(0) == 2**0
-	assert gray_code_enum(3) == 2**3
-	assert gray_code_enum(5) == 2**5
+	assert gray_code_count(0) == 2**0
+	assert gray_code_count(3) == 2**3
+	assert gray_code_count(5) == 2**5
 
 
 def test_gray_code_random_generates_valid():

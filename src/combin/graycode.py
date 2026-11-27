@@ -20,7 +20,7 @@ def gray_code_check(t: Iterable[int]) -> bool:
 	return a.size >= 1 and np.logical_or(a == 0, a == 1).all()
 
 
-def gray_code_enum(n: int) -> int:
+def gray_code_count(n: int) -> int:
 	"""Return the number of n-bit Gray codes, i.e., 2^n.
 
 	Args:
@@ -65,9 +65,8 @@ def gray_code_random(n: int, rng: Optional[np.random.Generator] = None) -> np.nd
 	    ValueError: If n < 1.
 	"""
 	ensure(n >= 1, "n must be >= 1")
-	if rng is None:
-		rng = np.random.default_rng()
-	rank = rng.integers(1, gray_code_enum(n) + 1)
+	rng = np.random.default_rng(rng)
+	rank = rng.integers(low=1, high=gray_code_count(n) + 1)
 	return gray_code_unrank(rank, n)
 
 

@@ -48,7 +48,7 @@ def npart_table(n: int, npart: int) -> np.ndarray:
 	return T
 
 
-def npart_enum(n: int, npart: int) -> int:
+def npart_count(n: int, npart: int) -> int:
 	r"""Return the number of partitions of $n$ into $n_{\text{part}}$ nonempty parts.
 
 	Returns the value $P(n,n_{\text{part}})$ from the recurrence: 
@@ -111,7 +111,7 @@ def npart_rsf_lex_unrank(rank: int, n: int, npart: int) -> np.ndarray:
 	"""
 	ensure(n > 0, "n must be > 0")
 	ensure(npart >= 1 and n >= npart, "illegal npart")
-	total = npart_enum(n, npart)
+	total = npart_count(n, npart)
 	ensure(rank >= 0 and rank <= total, "illegal rank")
 
 	T = npart_table(n, npart)

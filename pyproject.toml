@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "combin"
-version = '0.1.8'
+version = '0.1.9'
 readme = "README.md"
 classifiers = [
 	"Intended Audience :: Science/Research",
@@ -24,6 +24,10 @@ license = {file = "LICENSE"}
 
 [project.optional-dependencies]
 test = ["pytest", "pytest-cov", "pytest-benchmark", "coverage"]
+
+[tool.pytest.ini_options]
+testpaths = "src/combin/tests/unit"
+addopts = "-p no:anyio"
 
 [tool.meson-python.args]
 setup = ['--default-library=static']
