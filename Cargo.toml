@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/combin-core",
+    "crates/combin-py",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Matt Piekenbrock <matt.piekenbrock@gmail.com>"]
+repository = "https://github.com/peekxc/combin"

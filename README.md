@@ -1,65 +1,43 @@
 # combin
+
 ![coverage_badge](tests/coverage_badge.svg)
 ![macos workflow status](https://img.shields.io/github/actions/workflow/status/peekxc/combin/build_macos.yml?logo=apple&logoColor=white)
 ![windows workflow status](https://img.shields.io/github/actions/workflow/status/peekxc/combin/build_windows.yml?logo=windows&logoColor=white)
 ![linux workflow status](https://img.shields.io/github/actions/workflow/status/peekxc/combin/build_linux.yml?logo=linux&logoColor=white)
 
-Lightweight implementation of various combinatorics routines (Under construction!).
+`combin` is a Python + Rust combinatorics package centered on **enumerated sets** for combinatorial families and fast, vectorized algorithms for their counting, ranking, unranking, sampling, successor generation, and structural validation.
 
-Current routines offered: 
+Rather than acting as a symbolic computer algebra system (CAS) with arbitrary-precision integers, `combin` targets the **practical vectorized regime** dominant in scientific computing—where the ground set size $n$ is moderate (typically $n \le 10^4$) and the tuple width $k$ is small (typically $k \le 10$), so every rank fits in fast fixed-width 64-bit hardware integers (`uint64` / `int64`).
 
-- Combinatorial number system ranking/unranking (`rank_to_comb` and `comb_to_rank`)
-- Binomial coefficient inversion (`inverse_choose`)
+## Installation
 
-## Installation 
-
-`combin` is on PyPI and can be installed with the usual command: 
+`combin` is on PyPI and can be installed with `pip` or `uv`:
 
 ```bash
 python -m pip install combin
 ```
 
-If this fails for your system, please file an issue. 
-
-## Usage
-
-`combin` supports fast bijections to the [combinatorial number system](https://en.wikipedia.org/wiki/Combinatorial_number_system). 
+## Quick Start
 
 ```python
-from combin import comb_to_rank, rank_to_comb
+import numpy as np
+from combin import Combinations, comb_to_rank, rank_to_comb
 
-## Fix k-combinations of an n-set
-n = 10 # universe size 
-k = 3  # size of each combination
+# Create a lazy, indexable view over all 3-combinations of 10 items
+C = Combinations(10, k=3, order="lex")
+print(len(C))       # 120
+print(C[10:13])     # [[0, 2, 4], [0, 2, 5], [0, 2, 6]]
 
-## Ranks each 3-tuple into its index in the combinatorial number system  
-C = combinations(range(n), k) # from itertools 
-R = comb_to_rank(C, order='lex', n = n)
-print(R)
-# [0, 1, 2, ..., 119]
+# Unrank arbitrary 0-based integer indices directly in O(k) space
+ranks = np.array([0, 15, 60, 119], dtype=np.uint64)
+subsets = rank_to_comb(ranks, k=3, n=10, order="lex")
 
-## If a generator is given, the default return type is a list
-assert R == list(range(120))
-# True
+# Invert combinations back to their contiguous 0-based ranks
+recovered = comb_to_rank(subsets, n=10, order="lex")
+assert np.array_equal(recovered, ranks)
 
-## Alternatively, combin has native support for NumPy arrays
-C = np.fromiter(combinations(range(n), k), dtype=(np.int16, k))
-assert np.all(comb_to_rank(C, order='lex', n=n) == np.arange(comb(n,k)))
-# True
-
-## An alternative bijection can also be chosen, such as the colexicographical order
-## Note the colex order doesn't require the universe size (n)
-print(comb_to_rank(C, order='colex'))
-# [0, 1, 4, ..., 119]
-
-## Unranking is just as easy: just supply n, k, and the order
-R = np.arange(comb(n,k))
-C_lex = rank_to_comb(R, k=k, n=n, order='lex')
-print(f"Equal? {np.all(C_lex == C)}, combs: {C_lex}")
-# Equal? True, combs: [[0, 1, 2], [0, 1, 3], [0, 1, 4], ..., [6, 8, 9], [7, 8, 9]]
-
-## Uniformly sampling from k-combinations becomes trivial
-ind = np.random.choice(range(comb(n,k)), size=10, replace=False)
-random_combs = rank_to_comb(ind, k=k, order='colex')
-# [[2, 7, 8], [1, 4, 6], ...]
+# Uniformly sample 5 random 3-combinations without materializing all 120
+rng = np.random.default_rng(42)
+sample_ranks = rng.choice(len(C), size=5, replace=False)
+sample_combs = rank_to_comb(sample_ranks, k=3, order="colex")
 ```

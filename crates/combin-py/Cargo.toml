@@ -1,0 +1,17 @@
+[package]
+name = "combin-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "PyO3 and NumPy bindings for combin-core."
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+combin-core = { path = "../combin-core" }
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py310"] }
+numpy = "0.23"

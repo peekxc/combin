@@ -1,36 +1,73 @@
 """Contains functions for enumerating, ranking, sampling, and checking combinations."""
 
-import math
-from math import ceil, comb, factorial, floor
-from numbers import Integral
-from typing import Iterable, Iterator, Literal, Sequence, Union
+from collections.abc import Iterable, Iterator, Sequence
+from math import comb
+from typing import Literal
 
 import numpy as np
-from more_itertools import collapse, first_true, spy
-from numpy.ma import isin
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
-from .special import binom
+from . import _core
 from .utility import ensure
 
 
 # https://stackoverflow.com/questions/42138681/faster-numpy-solution-instead-of-itertools-combinations
-def combs(n: int, k: int) -> np.ndarray:
-    """Generates all C(n,k) combinations of the standard index set."""
-    a = np.ones((k, n - k + 1), dtype=int)
-    a[0] = np.arange(n - k + 1)
-    for j in range(1, k):
-        reps = (n - k + j) - a[j - 1]
-        a = np.repeat(a, reps, axis=1)
-        ind = np.add.accumulate(reps)
-        a[j, ind[:-1]] = 1 - reps[1:]
-        a[j, 0] = j
-        a[j] = np.add.accumulate(a[j])
-    return a.T
+def combs(
+    n: int,
+    k: int,
+    order: Literal["lex", "colex", "C", "F"] = "lex",
+    layout: Literal["C", "F"] = "C",
+) -> NDArray[np.int64]:
+    """Generate all C(n,k) 0-based combinations of the standard index set in lexicographical or colexicographical order.
+
+    This function constructs the `(C(n, k), k)` matrix of 0-based combinations from `{0, ..., n - 1}`.
+
+    Args:
+        n: Number of elements in the underlying set.
+        k: Size of each combination.
+        order: Canonical ordering (`"lex"` or `"colex"`), or NumPy memory order (`"C"` or `"F"`, implying `"lex"`).
+        layout: Memory layout of the returned 2D array, either `"C"` (row-major) or `"F"` (column-major / Fortran).
+
+    Returns:
+        Array of shape `(C(n, k), k)` containing all `k`-combinations in the requested order and memory layout.
+    """
+    comb_order = "lex" if order in ("C", "F") else order
+    mem_layout = order if order in ("C", "F") else layout
+    ensure(
+        mem_layout in ("C", "F"),
+        f"Unknown layout: {mem_layout!r} (expected 'C' or 'F')",
+    )
+    col_major = mem_layout == "F"
+    if comb_order == "lex":
+        out = _core.combs(int(n), int(k), col_major)
+        return out.T if col_major else out
+    if comb_order == "colex":
+        total = comb(int(n), int(k))
+        ranks = np.arange(total, dtype=np.uint64)
+        out = np.atleast_2d(comb_unrank_colex(ranks, int(k))).reshape(total, int(k))
+        return np.asfortranarray(out) if col_major else out
+    msg = f"Unknown order: {order!r} (expected 'lex', 'colex', 'C', or 'F')"
+    raise ValueError(msg)
+
+
+def comb_check(c: ArrayLike, n: int) -> bool:
+    """Check whether a vector is a valid strictly increasing 0-based k-combination from `{0, ..., n - 1}`.
+
+    This function verifies that all entries lie in `0 <= c[0] < c[1] < ... < c[k - 1] < n`.
+
+    Args:
+        c: Sequence of integer combination indices.
+        n: Number of elements in the underlying set.
+
+    Returns:
+        True if `c` is a valid strictly increasing 0-based combination, False otherwise.
+    """
+    arr = np.asarray(c, dtype=np.int64).ravel()
+    return _core.comb_check(arr.tolist(), int(n))
 
 
 ## Element-specific lexicographical ranking function
-def _comb_unrank_lex(r: int, n: int, k: int) -> tuple[int]:
+def _comb_unrank_lex(r: int, n: int, k: int) -> tuple[int, ...]:
     result: list[int] = [0] * k
     x = 1
     for i in range(1, k + 1):
@@ -39,114 +76,97 @@ def _comb_unrank_lex(r: int, n: int, k: int) -> tuple[int]:
             x += 1
         result[i - 1] = int(x - 1)
         x += 1
-    return tuple(result)  # type: ignore
+    return tuple(result)
 
 
-def comb_unrank_lex(ranks: ArrayLike, n: int, k: int) -> np.ndarray:
-    """Unranks ranks representing into k-combinations from an n-element set in lexicographical order.
+def comb_unrank_lex(ranks: ArrayLike, n: int, k: int) -> NDArray[np.int64]:
+    """Unrank integer ranks into k-combinations from an n-element set in lexicographical order.
 
-    Args:
-                    ranks: array of integer ranks.
-                    n: number of elements in the underlying set.
-                    k: size of the combinations the ranks represent.
-
-    Returns:
-                    integer ranks for each combination.
-
-    Notes:
-                    For valid combinations, the resulting combinations are guaranteed to have entries in the range {0, ..., n-1} and
-                    to be in bijection with their corresponding ranks, so long as $C(n,k) < 2^64$. The combinations for
-                    invalid ranks are undefined. Uses O(n * k) memory.
-    """
-    ranks = np.atleast_1d(ranks).astype(np.int64).copy()
-    m = np.size(ranks, axis=0)
-    M = np.arange(m)
-    out = np.empty((m, k), dtype=np.int64)
-    x = np.ones(m, dtype=np.int64)
-    xs_full = np.arange(1, n + 1, dtype=np.int64)
-    for i in range(k):
-        rem = k - i
-        xs = xs_full[: n - rem]
-        B = np.broadcast_to(binom(n - xs, rem), (m, xs.size))
-        S = np.cumsum(B, axis=1)
-        idx = (S > ranks[:, None]).argmax(axis=1)
-        idx = np.where(S[M, idx] <= ranks, xs.size - 1, idx)
-        prev = np.where(idx > 0, S[M, idx - 1], 0).astype(np.int64)
-        ranks -= prev
-        out[:, i] = x + idx - 1
-        x += idx + 1
-    return out if m > 1 else out.ravel()
-
-
-def comb_rank_colex(combs: ArrayLike, is_sorted: bool = False):
-    """Ranks k-combinations from an n-element set in colexicographical order.
+    This function maps 0-based lexicographical ranks in `{0, ..., C(n, k) - 1}` to their corresponding
+    `k`-combinations in `{0, ..., n - 1}` using the lex/colex dual transformation and `find_n` lower bounds.
 
     Args:
-            combs: array-like of k-combinations.
-            is_sorted: whether the combinations are given in sorted order already. Defaults to False.
+        ranks: Scalar or array of integer ranks.
+        n: Number of elements in the underlying set.
+        k: Size of the combinations the ranks represent.
 
     Returns:
-            integer ranks for each combination.
+        Array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
 
     Notes:
-            For valid combinations, the resulting ranks are guaranteed to be in the range {0, ..., C(n,k) - 1} and
-            to be in bijection with their corresponding combinations, so long as $C(n,k) < 2^64$. The ranks for
-            invalid combinations is undefined. Uses O(|combs| * k) memory.
+        For valid combinations, the resulting combinations are guaranteed to have entries in the range {0, ..., n-1} and
+        to be in bijection with their corresponding ranks, so long as $C(n,k) < 2^{64}$. The combinations for
+        invalid ranks are undefined. Uses O(1) auxiliary memory in Rust.
     """
-    C = np.atleast_2d(combs)
-    k = C.shape[1]
-    K = np.arange(k, dtype=np.int64) if is_sorted else np.argsort(C, axis=1) + 1
-    return np.sum(binom(C, K), axis=1)
+    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
+    out = _core.comb_unrank_lex(r_arr, int(n), int(k))
+    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+
+
+def comb_rank_colex(combs: ArrayLike, is_sorted: bool = False) -> NDArray[np.uint64]:
+    """Rank k-combinations from an n-element set in colexicographical order.
+
+    This function maps 0-based `k`-combinations to their contiguous colexicographical ranks.
+
+    Args:
+        combs: Array-like of `k`-combinations.
+        is_sorted: Whether each combination is already sorted in ascending order. Defaults to False.
+
+    Returns:
+        Array of integer ranks for each combination.
+
+    Notes:
+        For valid combinations, the resulting ranks are guaranteed to be in the range {0, ..., C(n,k) - 1} and
+        to be in bijection with their corresponding combinations, so long as $C(n,k) < 2^{64}$. The ranks for
+        invalid combinations is undefined. Uses O(|combs| * k) memory.
+    """
+    c_arr = np.ascontiguousarray(np.atleast_2d(combs), dtype=np.int64)
+    return _core.comb_rank_colex(c_arr, bool(is_sorted))
 
 
 ## Dummy version of the above; useful for testing
-def _comb_rank_lex(c: Iterable, n: int) -> int:
-    c = tuple(sorted(c))
-    k = len(c)
-    index = sum([comb(int(n - ci - 1), int(k - i)) for i, ci in enumerate(c)])
+def _comb_rank_lex(c: Iterable[int], n: int) -> int:
+    c_tup = tuple(sorted(c))
+    k = len(c_tup)
+    index = sum([comb(int(n - ci - 1), int(k - i)) for i, ci in enumerate(c_tup)])
     return int(comb(n, k) - index - 1)
 
 
 ## Dummy version of the above; useful for testing
-def _comb_rank_colex(c: Iterable) -> int:
-    c = tuple(sorted(c))
-    k = len(c)
-    return sum([comb(ci, k - i) for i, ci in enumerate(reversed(c))])
+def _comb_rank_colex(c: Iterable[int]) -> int:
+    c_tup = tuple(sorted(c))
+    k = len(c_tup)
+    return sum([comb(ci, k - i) for i, ci in enumerate(reversed(c_tup))])
 
 
 def comb_rank_lex(
     combs: ArrayLike, n: int, N: int | None = None, is_sorted: bool = False
-) -> np.ndarray:
-    """Ranks k-combinations from an n-element set in lexicographical order.
+) -> NDArray[np.uint64]:
+    """Rank k-combinations from an n-element set in lexicographical order.
+
+    This function maps 0-based `k`-combinations from `{0, ..., n - 1}` to their 0-based lexicographical ranks.
 
     Args:
-            combs: array-like of k-combinations.
-            n: number of elements in the underlying set.
-            N: Binomial coefficient C(n,k), if known.
-            is_sorted: whether the combinations are given in sorted order already. Defaults to False.
+        combs: Array-like of `k`-combinations.
+        n: Number of elements in the underlying set.
+        N: Binomial coefficient C(n,k), if known.
+        is_sorted: Whether each combination is already sorted in ascending order. Defaults to False.
 
     Returns:
-            integer ranks for each combination.
+        Array of integer ranks for each combination.
 
     Notes:
-            For valid combinations, the resulting ranks are guaranteed to be in the range {0, ..., C(n,k) - 1} and
-            to be in bijection with their corresponding combinations, so long as $C(n,k) < 2^64$. The ranks for
-            invalid combinations is undefined. Uses O(|combs| * k) memory.
+        For valid combinations, the resulting ranks are guaranteed to be in the range {0, ..., C(n,k) - 1} and
+        to be in bijection with their corresponding combinations, so long as $C(n,k) < 2^{64}$. The ranks for
+        invalid combinations is undefined. Uses O(|combs| * k) memory.
     """
-    C = np.atleast_2d(combs)
-    n, k = int(n), C.shape[1]
-    N = comb(n, k) if N is None else int(N)
-    K = (
-        (k - np.argsort(C, axis=1))
-        if not is_sorted
-        else np.arange(k, 0, -1, dtype=np.int64)
-    )
-    val = binom((n - 1) - C, K).sum(axis=1)
-    return (N - 1) - val
+    c_arr = np.ascontiguousarray(np.atleast_2d(combs), dtype=np.int64)
+    total = None if N is None else int(N)
+    return _core.comb_rank_lex(c_arr, int(n), total, bool(is_sorted))
 
 
-def _comb_unrank_colex(r: int, k: int) -> tuple:
-    r"""Unranks a k-combinations rank 'r' back into the original combination in colex order.
+def _comb_unrank_colex(r: int, k: int) -> tuple[int, ...]:
+    r"""Unrank a k-combination rank `r` back into the original combination in colexicographical order.
 
     This function uses a simple unranking process for testing purposes. For more efficient unranking, see `comb_to_rank`.
 
@@ -154,10 +174,10 @@ def _comb_unrank_colex(r: int, k: int) -> tuple:
     the largest integer satisfying $0 <= r < C(n,k)$.
 
     Notes:
-            Implements Algorithm 1 from [1].
+        Implements Algorithm 1 from [1].
 
     References:
-            1. Kruchinin, Vladimir, et al. "Unranking Small Combinations of a Large Set in Co-Lexicographic Order." Algorithms 15.2 (2022): 36.
+        1. Kruchinin, Vladimir, et al. "Unranking Small Combinations of a Large Set in Co-Lexicographic Order." Algorithms 15.2 (2022): 36.
     """
     c = [0] * k
     for i in reversed(range(1, k + 1)):  # O(k)
@@ -170,127 +190,183 @@ def _comb_unrank_colex(r: int, k: int) -> tuple:
     return tuple(c)
 
 
-def comb_unrank_colex_findn(ranks: ArrayLike, k: int) -> np.ndarray:
-    """Colex unranking using a find_n-based bound for the candidate table.
+def comb_unrank_colex_findn(ranks: ArrayLike, k: int) -> NDArray[np.int64]:
+    """Unrank colexicographical ranks using the `find_n`-bounded Rust kernel.
 
-    This keeps vectorized updates, but shrinks the temporary B table width by
-    using `find_n` to locate a tight upper limit on candidate m values.
+    This function maps colexicographical ranks to 0-based `k`-combinations using `find_n` to bound
+    candidate search to 1-2 steps per position.
+
+    Args:
+        ranks: Scalar or 1D array of integer ranks.
+        k: Size of the combinations.
+
+    Returns:
+        Array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
     """
-    R = np.array(ranks, dtype=np.int64, copy=True, ndmin=1)
-    comb_out = np.empty((R.size, k), dtype=np.int64)
-    if R.size == 0:
-        return comb_out
-
-    for i in reversed(range(1, k + 1)):
-        r_max = int(np.max(R))
-        m_hi = max(i, int(find_n(r_max, i)) + 1)
-        while comb(m_hi, i) <= r_max:
-            m_hi += 1
-
-        ms = np.arange(i, m_hi + 1, dtype=np.int64)
-        B = np.broadcast_to(binom(ms[None, :], i), (R.size, ms.size))
-        mask = B > R[:, None]
-        m_choice = ms[mask.argmax(axis=1)]
-        comb_out[:, i - 1] = m_choice - 1
-        R -= binom(m_choice - 1, i).astype(np.int64)
-
-    return comb_out.ravel() if np.size(ranks) == 1 else comb_out
+    return comb_unrank_colex(ranks, k)
 
 
-def comb_unrank_lex_findn(ranks: ArrayLike, n: int, k: int) -> np.ndarray:
-    """Vectorized lex unranking that uses the find_n-bounded colex backend.
+def comb_unrank_lex_findn(ranks: ArrayLike, n: int, k: int) -> NDArray[np.int64]:
+    """Unrank lexicographical ranks using the `find_n`-bounded colexicographical dual backend.
 
-    Uses the lex/colex dual relation q = C(n,k) - 1 - r.
+    This function uses the lex/colex dual relation `q = C(n, k) - 1 - r`.
+
+    Args:
+        ranks: Scalar or 1D array of integer ranks.
+        n: Number of elements in the underlying set.
+        k: Size of the combinations.
+
+    Returns:
+        Array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
     """
-    R = np.array(ranks, dtype=np.int64, copy=True, ndmin=1)
-    N = comb(n, k)
-    Q = (N - 1) - R
-    B = np.atleast_2d(comb_unrank_colex_findn(Q, k))
-    out = ((n - 1) - B[:, ::-1]).astype(np.int64, copy=False)
-    return out if np.size(ranks) > 1 else out.ravel()
+    return comb_unrank_lex(ranks, n, k)
 
 
-def comb_unrank_lex(ranks: ArrayLike, n: int, k: int) -> np.ndarray:
-    """Working vectorized lex unranking kept separate for benchmarking.
+def comb_unrank_lex_vec(ranks: ArrayLike, n: int, k: int) -> NDArray[np.int64]:
+    """Unrank lexicographical ranks (vectorized alias for benchmarking).
 
-    This implementation intentionally does not replace ``comb_unrank_lex`` so
-    performance and correctness can be benchmarked side-by-side.
+    This function delegates to `comb_unrank_lex`.
     """
-    R = np.array(ranks, dtype=np.int64, copy=True, ndmin=1)
-    N = comb(n, k)
-    Q = (N - 1) - R
-
-    # Vectorized colex unranking backend (no find_n bound).
-    C = np.empty((Q.size, k), dtype=np.int64)
-    Rc = Q.copy()
-    if Rc.size > 0:
-        max_rank = int(np.max(Rc))
-        for i in reversed(range(1, k + 1)):
-            ms = np.arange(i, max_rank + i + 1, dtype=np.int64)
-            B = np.broadcast_to(binom(ms[None, :], i), (Rc.size, ms.size))
-            mask = B > Rc[:, None]
-            m_choice = ms[mask.argmax(axis=1)]
-            C[:, i - 1] = m_choice - 1
-            Rc -= binom(m_choice - 1, i).astype(np.int64)
-
-    out = ((n - 1) - C[:, ::-1]).astype(np.int64, copy=False)
-    return out if np.size(ranks) > 1 else out.ravel()
-
-
-def comb_unrank_lex_vec(ranks: ArrayLike, n: int, k: int) -> np.ndarray:
-    """Vectorized lex unranking variant for benchmarking."""
     return comb_unrank_lex(ranks=ranks, n=n, k=k)
 
 
-def comb_unrank_colex(ranks: ArrayLike, k: int) -> np.ndarray:
-    """Colex unranking.
+def comb_unrank_colex(ranks: ArrayLike, k: int) -> NDArray[np.int64]:
+    """Unrank integer ranks into 0-based k-combinations in colexicographical order.
+
+    This function inverts the colexicographical ranking bijection in `O(k)` time per rank.
 
     Args:
-            ranks: scalar or array of ranks
-            k: size of the combinations.
+        ranks: Scalar or array of integer ranks.
+        k: Size of the combinations.
 
     Returns:
-            array of integer ranks.
+        Array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
     """
-    R = np.atleast_1d(ranks).copy()
-    comb_out = np.empty((R.size, k), dtype=np.int64)
-
-    max_rank = np.max(R)
-    for i in reversed(range(1, k + 1)):
-        # Candidate n values; upper bound safe over all ranks
-        ms = np.arange(
-            i, max_rank + i + 1, dtype=np.int64
-        )  ## TODO: reduce space complexity using find_n
-
-        ## Broadcast binomial coefficient table
-        B = np.broadcast_to(binom(ms[None, :], i), (R.size, ms.size))
-
-        ## Find the first m where comb(m, i) > r
-        mask = B > R[:, None]
-        m_choice = ms[mask.argmax(axis=1)]
-        comb_out[:, i - 1] = m_choice - 1
-        R -= binom(m_choice - 1, i).astype(np.int64)
-
-    return comb_out.ravel() if R.size == 1 else comb_out
+    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
+    out = _core.comb_unrank_colex(r_arr, int(k))
+    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
 
 
-class CombinationIterator(Iterator):
-    def __init__(self, seq: Sequence, k: int, batch_size: int = 1024):
-        self.seq = np.atleast_1d(seq)
-        self.n = np.size(self.seq, axis=0)
-        self.k = k
+def comb_lex_successor(
+    c: ArrayLike, n: int, k: int, rank: int
+) -> tuple[NDArray[np.int64], int]:
+    """Compute the next 0-based k-combination in lexicographical order and its rank.
+
+    This function advances a combination by one step in lexicographical order, or initializes
+    to `[0, 1, ..., k - 1]` at rank `0` when `rank == -1`.
+
+    Args:
+        c: Current `k`-combination with entries in `{0, ..., n - 1}`.
+        n: Number of elements in the underlying set.
+        k: Size of the combination.
+        rank: Current rank, or `-1` to initialize.
+
+    Returns:
+        Tuple `(next_combination, next_rank)`.
+    """
+    arr = np.asarray(c, dtype=np.int64).ravel()
+    next_arr, next_rank = _core.comb_lex_successor(
+        arr.tolist(), int(n), int(k), int(rank)
+    )
+    return next_arr, int(next_rank)
+
+
+def comb_to_rank(
+    combs: ArrayLike | Iterator[Sequence[int]],
+    n: int | None = None,
+    k: int | None = None,
+    order: Literal["lex", "colex"] = "colex",
+    is_sorted: bool = False,
+) -> NDArray[np.uint64]:
+    """Rank k-combinations under either lexicographical or colexicographical order.
+
+    This function dispatches to `comb_rank_lex` or `comb_rank_colex`.
+
+    Args:
+        combs: Array-like or iterator of `k`-combinations.
+        n: Size of the underlying set (required when `order == "lex"`).
+        k: Optional combination width when `combs` is an unsized generator.
+        order: Canonical ordering, either `"lex"` or `"colex"`.
+        is_sorted: Whether each combination is already sorted in ascending order.
+
+    Returns:
+        1D `uint64` array of integer ranks.
+    """
+    raw = list(combs) if isinstance(combs, Iterator) else combs
+    c_arr = np.atleast_2d(np.asarray(raw, dtype=np.int64))
+    if k is not None:
+        c_arr = c_arr.reshape(-1, int(k))
+    if order == "colex":
+        return comb_rank_colex(c_arr, is_sorted=is_sorted)
+    if order == "lex":
+        ensure(n is not None, "n is required for lexicographical ranking")
+        return comb_rank_lex(c_arr, n=int(n or 0), is_sorted=is_sorted)
+    msg = f"Unknown order: {order!r} (expected 'lex' or 'colex')"
+    raise ValueError(msg)
+
+
+def rank_to_comb(
+    ranks: ArrayLike,
+    k: int,
+    n: int | None = None,
+    order: Literal["lex", "colex"] = "colex",
+) -> NDArray[np.int64]:
+    """Unrank integer ranks into k-combinations under lexicographical or colexicographical order.
+
+    This function dispatches to `comb_unrank_lex` or `comb_unrank_colex`.
+
+    Args:
+        ranks: Scalar or 1D array of integer ranks.
+        k: Size of each combination.
+        n: Size of the underlying set (required when `order == "lex"`).
+        order: Canonical ordering, either `"lex"` or `"colex"`.
+
+    Returns:
+        Array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
+    """
+    if order == "colex":
+        return comb_unrank_colex(ranks, k=int(k))
+    if order == "lex":
+        ensure(n is not None, "n is required for lexicographical unranking")
+        return comb_unrank_lex(ranks, n=int(n or 0), k=int(k))
+    msg = f"Unknown order: {order!r} (expected 'lex' or 'colex')"
+    raise ValueError(msg)
+
+
+class CombinationIterator(Iterator[NDArray[np.int64]]):
+    """Batched iterator yielding chunks of k-combinations from a sequence."""
+
+    def __init__(
+        self,
+        seq: int | Sequence[int] | NDArray[np.int64],
+        k: int,
+        batch_size: int = 1024,
+        order: Literal["lex", "colex"] = "colex",
+    ):
+        is_int = isinstance(seq, (int, np.integer))
+        arr = np.arange(int(seq), dtype=np.int64) if is_int else np.asarray(seq)
+        self.seq = np.atleast_1d(arr)
+        self.n = int(np.size(self.seq, axis=0))
+        self.k = int(k)
         self._rank = 0
         self._N = comb(self.n, self.k)
-        self._b = batch_size
+        self._b = int(batch_size)
+        self.order: Literal["lex", "colex"] = order
 
-    def __iter__(self) -> "CombinationIterator":  # todo: change to Self on upgrading to 3.13
+    def __iter__(
+        self,
+    ) -> "CombinationIterator":  # todo: change to Self on upgrading to 3.13
         return self
 
-    def __next__(self) -> np.ndarray:
+    def __next__(self) -> NDArray[np.int64]:
         if self._rank >= self._N:
-            raise IndexError()
-        ranks = np.arange(self._rank, min(self._rank + self._b, self._N))
-        indices = comb_unrank_colex(ranks, self.k)
+            raise StopIteration
+        ranks = np.arange(
+            self._rank, min(self._rank + self._b, self._N), dtype=np.uint64
+        )
+        indices = np.atleast_2d(
+            rank_to_comb(ranks, k=self.k, n=self.n, order=self.order)
+        )
         result = self.seq[indices]
         self._rank += len(ranks)
         return result
@@ -300,177 +376,267 @@ class CombinationIterator(Iterator):
         return msg
 
 
-class Combinations(Iterable):
+class Combinations(Iterable[NDArray[np.int64]]):
+    """Lazy indexed view over all k-combinations of a sequence.
+
+    This class represents the $\\binom{n}{k}$ combinations of an `n`-element sequence implicitly
+    without materializing them in memory, supporting `len(view)`, random-access integer indexing
+    `view[i]`, slicing `view[a:b:step]`, rank-array gather `view[ranks]`, and batched iteration.
+
+    Args:
+        seq: Integer ground-set size `n` (for `{0, ..., n - 1}`) or 1D sequence of `n` elements.
+        k: Number of elements in each combination.
+        batch_size: Number of combinations yielded per iteration chunk.
+        order: Canonical ordering, either `"colex"` or `"lex"`.
+    """
+
     def __init__(
-        self, seq: Sequence, k: int, batch_size: int = 1024
+        self,
+        seq: int | Sequence[int] | NDArray[np.int64],
+        k: int,
+        batch_size: int = 1024,
+        order: Literal["lex", "colex"] = "colex",
     ):  # support __getitem__
-        self.seq = np.array(seq)
-        self.k = k
-        self.batch_size = batch_size
+        is_int = isinstance(seq, (int, np.integer))
+        self.seq = np.arange(int(seq), dtype=np.int64) if is_int else np.asarray(seq)
+        self.n = int(self.seq.shape[0])
+        self.k = int(k)
+        self.batch_size = int(batch_size)
+        self.order: Literal["lex", "colex"] = order
+
+    def __len__(self) -> int:
+        return comb(self.n, self.k)
 
     def __iter__(self) -> CombinationIterator:
-        return CombinationIterator(self.seq, self.k, self.batch_size)
+        return CombinationIterator(self.seq, self.k, self.batch_size, self.order)
 
-    def __getitem__(self, key: int | slice | np.ndarray) -> np.ndarray:
+    def __getitem__(self, key: int | slice | NDArray[np.int64]) -> NDArray[np.int64]:
+        total = len(self)
         if isinstance(key, int):
-            return comb_unrank_colex(key, k=self.k)
-        elif isinstance(key, slice):
-            ind = np.atleast_1d(key)
-            # self.seq[]
+            r = key + total if key < 0 else key
+            ensure(0 <= r < total, "combination index out of range")
+            idx = rank_to_comb(r, k=self.k, n=self.n, order=self.order)
+            return self.seq[idx]
+        if isinstance(key, slice):
+            start, stop, step = key.indices(total)
+            ranks = np.arange(start, stop, step, dtype=np.uint64)
+            idx = np.atleast_2d(
+                rank_to_comb(ranks, k=self.k, n=self.n, order=self.order)
+            )
+            return self.seq[idx]
+        ranks_arr = np.asarray(key, dtype=np.uint64)
+        idx = np.atleast_2d(
+            rank_to_comb(ranks_arr, k=self.k, n=self.n, order=self.order)
+        )
+        return self.seq[idx]
 
-    def batched(self, batch_size: int = 1024):
-        pass
+    def batched(self, batch_size: int = 1024) -> CombinationIterator:
+        """Return a batched iterator yielding blocks of combinations of size `batch_size`."""
+        return CombinationIterator(self.seq, self.k, batch_size, self.order)
         # unrank_comb_lex
         # unrank_comb_lex()  # vectorized
 
 
 def find_n(r: int, k: int) -> int:
-    r"""Lower bound for determining binomial coefficients.
+    r"""Compute an analytical lower bound for binomial coefficient inversion.
 
-    Determines an approximate value $n \in \mathbb{N}$ satisfying:
+    This function determines an approximate value $n \in \mathbb{N}$ satisfying:
 
     $$ C(n-1, k) \leq r < C(n, k) $$
 
-    In $\approx O(1)$ time.
+    in $\approx O(1)$ time.
 
-    Parameters:
-            r: binomial coefficient
-            m: combination tuple size
+    Args:
+        r: Target binomial threshold or rank.
+        k: Combination tuple size.
 
     Returns:
-            The value $n$ with binomial coefficient $r < C(n,k)$.
+        Lower bound integer $n$ satisfying $n \le n^*$ where $C(n^* - 1, k) \le r < C(n^*, k)$.
 
     References:
-            - Kruchinin, Vladimir, et al. "Unranking Small Combinations of a Large Set in Co-Lexicographic Order." Algorithms 15.2 (2022): 36.
+        - Kruchinin, Vladimir, et al. "Unranking Small Combinations of a Large Set in Co-Lexicographic Order." Algorithms 15.2 (2022): 36.
     """
     # ensure(k > 0, "m must be greater than 0")
-    if r == 0:
-        ## If r = 0 we could have any n, but k <= n so just return k
-        return k
-    if k == 1:
-        ## comb(n,1) = n for all n, so 0 <= r < n
-        return r
-    elif k == 2:
-        ## Solving the quadratic: n(n-1)/2 = r
-        n = math.ceil(
-            (1.0 + math.sqrt(1.0 + 8.0 * r)) / 2.0
-        )  # = 1 when r = 0 because ceil
-        return n - 1
-    elif k == 3:
-        ## Approximation for n(n-1)(n-2)/6 = r
-        n = math.ceil(math.pow(6.0 * r, 1 / 3)) + 1
-        return n - 1
-    else:
-        ## Stirling approximation
-        M = (
-            math.log(r) / k
-            + math.log(2 * math.pi * k) / (2 * k)
-            + (1 / (12 * k**2))
-            - 1 / (360 * k**4)
-            - 1
-        )
-        n = math.ceil(k * math.exp(M) + (k - 1) / 2)
-        return n - 1
+    return int(_core.find_n(int(r), int(k)))
 
 
-def get_max_vertex(r: int, m: int, n: int, use_lb: bool = True, c_val: int = 0):
-    """Finds the largest index $w$ satisfying $r >= choose(w, m)$."""
+def get_max_vertex(r: int, m: int, n: int, use_lb: bool = True, c_val: int = 0) -> int:
+    """Find the smallest vertex index `w` satisfying `choose(w, m) > r` (1 + largest index with `r >= choose(w, m)`).
 
-    # Predicate function: is choose(w, m) <= r?
-    def pred(w):
-        return binom(w, m) <= r
-
-    # 1. Calculate Lower Bound
-    k_lb = find_n(r, m) if use_lb else (m - 1)
-
-    # 2. Check early exits (C parameter logic)
-    # Check if the next few integers satisfy the condition to avoid binary search
-    for i in range(1, c_val + 1):
-        if not pred(k_lb + i):
-            return k_lb + i
-
-    # 3. Binary Search in range [k_lb, n]
-    low = k_lb
-    high = n
-    ans = k_lb
-
-    while low <= high:
-        mid = (low + high) // 2
-        if pred(mid):
-            ans = mid
-            low = mid + 1
-        else:
-            high = mid - 1
-
-    return ans + 1
-
-
-def inverse_choose(x: int, k: int, exact: bool = True):
-    r"""Inverse binomial coefficient (approximately).
-
-    This function attempts to find the integer _n_ such that binom(n,k) = x, where _binom_ is the binomial coefficient:
-
-    $$ \mathrm{binom}(n,k) = n! / (k! \cdot (n-k)!) $$
-
-    For k <= 2, a logartihmic numpy-based approach is used and the result is exact.
-    For k > 2 and x <= 10e7, an linear-search is used based on tight bounds and the result is exact.
-    For k > 2 and x > 10e7; an iterative approach is used based on loose bounds from the formula from this stack exchange post:
-
-    https://math.stackexchange.com/questions/103377/how-to-reverse-the-n-choose-k-formula
+    This function combines the `find_n` analytical lower bound with optional early-exit linear probes
+    and binary search over `[k_lb, n]`.
     """
-    assert x >= 0, "x must be a non-negative integer"
-    if k == 0:
-        return 1
-    if k == 1:
-        return x
-    if k == 2:
-        rng = np.arange(
-            np.floor(np.sqrt(2 * x)), np.ceil(np.sqrt(2 * x) + 2) + 1, dtype=np.uint64
-        )
-        final_n = rng[np.searchsorted((rng * (rng - 1) / 2), x)]
-        if comb(final_n, 2) == x or not exact:
-            return final_n
-        raise ValueError(f"Failed to invert C(n,{k}) = {x}")
-        # return int(rng[x == (rng * (rng - 1) / 2)])
-    else:
-        # From: https://math.stackexchange.com/questions/103377/how-to-reverse-the-n-choose-k-formula
-        if x < 10**7:
-            lb = (factorial(k) * x) ** (1 / k)
-            potential_n = np.arange(floor(lb), ceil(lb + k) + 1)
-            comb_cand = np.array([comb(n, k) for n in potential_n])
-            ub_ind = np.searchsorted(comb_cand, x)
-            if exact and x != comb_cand[ub_ind]:
-                raise ValueError(f"Unable to invert 'x' = {x}")
-            elif exact and x == comb_cand[ub_ind]:
-                return potential_n[ub_ind]
-            else:  # not exact
-                if ub_ind >= len(comb_cand):
-                    raise ValueError(
-                        f"Low/upper bounds calculations do not hold for 'x' = {x}"
-                    )
-                return potential_n[ub_ind]
-        else:
-            lb = np.floor((4**k) / (2 * k + 1))
-            C, n = factorial(k) * x, 1
-            while n**k < C:
-                n = n * 2
-            m = first_true((c**k for c in range(1, n + 1)), pred=lambda c: c**k >= C)
-            potential_n = range(min([m, 2 * k]), m + k + 1)
-            if len(potential_n) == 0:
-                raise ValueError(f"Failed to invert C(n,{k}) = {x}")
-            final_n = first_true(
-                potential_n, default=-1, pred=lambda n: comb(n, k) == x
-            )
-            if final_n != -1:
-                return final_n
-            else:
-                from scipy.optimize import minimize_scalar
+    return int(_core.get_max_vertex(int(r), int(m), int(n), bool(use_lb), int(c_val)))
 
-                binom_loss = lambda n: np.abs(comb(int(n), k) - x)
-                res = minimize_scalar(binom_loss, bounds=(comb(2 * k, k), x))
-                n1, n2 = int(np.floor(res.x)), int(np.ceil(res.x))
-                if comb(n1, k) == x:
-                    return n1
-                if comb(n2, k) == x:
-                    return n2
-                raise ValueError(f"Failed to invert C(n,{k}) = {x}")
+
+def inverse_choose(x: int, k: int, exact: bool = True) -> int:
+    r"""Invert the binomial coefficient to find `n` such that `binom(n, k) = x`.
+
+    This function recovers the integer $n$ satisfying:
+
+    $$ \binom{n}{k} = \frac{n!}{k!(n - k)!} = x $$
+
+    using the `find_n` analytical Stirling lower bound followed by threshold search in Rust.
+    When `exact=True`, raises a `ValueError` if `x` is not an exact binomial coefficient for `k`.
+
+    Args:
+        x: Non-negative target binomial value.
+        k: Subset cardinality (`k >= 1`).
+        exact: When True, require `binom(n, k) == x` exactly; when False, return the floor `n`.
+
+    Returns:
+        Integer ground-set size `n`.
+
+    References:
+        - https://math.stackexchange.com/questions/103377/how-to-reverse-the-n-choose-k-formula
+    """
+    ensure(x >= 0, "x must be a non-negative integer")
+    return int(_core.inverse_choose(int(x), int(k), bool(exact)))
+
+
+def comb_boundary_ranks(
+    ranks: ArrayLike,
+    k: int,
+    n: int | None = None,
+    order: Literal["lex", "colex"] = "colex",
+) -> NDArray[np.uint64]:
+    r"""Compute the `(k - 1)`-combination face ranks of the boundary of one or more `k`-simplices.
+
+    This function evaluates the simplicial boundary operator $\partial_{k-1}(\sigma)$ directly in rank space:
+    given the rank $r \in \{0, \dots, \binom{n}{k} - 1\}$ of a $k$-combination $(c_0, \dots, c_{k-1})$,
+    it returns the $k$ ranks of its codimension-1 faces $\hat{c}_i = (c_0, \dots, c_{i-1}, c_{i+1}, \dots, c_{k-1})$
+    for $i \in \{0, \dots, k - 1\}$ (where face $i$ carries orientation sign $(-1)^i$).
+
+    Args:
+        ranks: Scalar or 1D array of `k`-combination ranks.
+        k: Number of vertices in each simplex (`k >= 2`).
+        n: Number of elements in the ambient vertex set (required when `order == "lex"`).
+        order: Canonical ordering, either `"colex"` or `"lex"`.
+
+    Returns:
+        `uint64` array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
+    """
+    ensure(order in ("lex", "colex"), f"Unknown order: {order!r}")
+    is_lex = order == "lex"
+    if is_lex:
+        ensure(n is not None, "n is required for lexicographical boundary ranks")
+    n_val = 0 if n is None else int(n)
+    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
+    out = _core.comb_boundary_ranks(r_arr, n_val, int(k), is_lex)
+    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+
+
+def multiset_count(n: int, k: int) -> int:
+    r"""Return the number of `k`-combinations with replacement (multisets) from an `n`-element set.
+
+    This function computes $\left(\!\binom{n}{k}\!\right) = \binom{n + k - 1}{k}$.
+
+    Args:
+        n: Number of elements in the underlying set.
+        k: Size of each multiset.
+
+    Returns:
+        Integer cardinality $\binom{n + k - 1}{k}$.
+    """
+    ensure(n >= 0 and k >= 0, "n and k must be non-negative")
+    return int(_core.multiset_count(int(n), int(k)))
+
+
+def multiset_check(m: ArrayLike, n: int) -> bool:
+    """Check whether a vector is a valid non-decreasing 0-based `k`-multiset from `{0, ..., n - 1}`.
+
+    This function verifies that `0 <= m[0] <= m[1] <= ... <= m[k - 1] < n`.
+
+    Args:
+        m: Sequence of integer multiset indices.
+        n: Number of elements in the underlying set.
+
+    Returns:
+        True if `m` is a valid non-decreasing 0-based multiset, False otherwise.
+    """
+    arr = np.asarray(m, dtype=np.int64).ravel()
+    return _core.multiset_check(arr.tolist(), int(n))
+
+
+def multiset_to_rank(
+    multisets: ArrayLike,
+    n: int | None = None,
+    order: Literal["lex", "colex"] = "colex",
+    is_sorted: bool = False,
+) -> NDArray[np.uint64]:
+    r"""Rank `k`-combinations with replacement (multisets) via the shift bijection $c_i = m_i + i$.
+
+    This function maps non-decreasing `k`-tuples $0 \le m_0 \le \dots \le m_{k-1} < n$ to strict
+    `k`-combinations $0 \le c_0 < \dots < c_{k-1} < n + k - 1$ via $c_i = m_i + i$ and ranks them
+    in `"colex"` or `"lex"` order.
+
+    Args:
+        multisets: Single `k`-multiset or 2D array of shape `(m, k)`.
+        n: Size of the underlying set (required when `order == "lex"`).
+        order: Canonical ordering, `"colex"` or `"lex"`.
+        is_sorted: Whether each row is already sorted in non-decreasing order.
+
+    Returns:
+        1D `uint64` array of integer ranks in `[0, C(n + k - 1, k))`.
+    """
+    ensure(order in ("lex", "colex"), f"Unknown order: {order!r}")
+    is_lex = order == "lex"
+    if is_lex:
+        ensure(n is not None, "n is required for lexicographical multiset ranking")
+    n_val = 0 if n is None else int(n)
+    m_arr = np.ascontiguousarray(np.atleast_2d(multisets), dtype=np.int64)
+    return _core.multiset_rank(m_arr, n_val, is_lex, bool(is_sorted))
+
+
+def rank_to_multiset(
+    ranks: ArrayLike,
+    k: int,
+    n: int | None = None,
+    order: Literal["lex", "colex"] = "colex",
+) -> NDArray[np.int64]:
+    r"""Unrank integer ranks into `k`-combinations with replacement (multisets) via $m_i = c_i - i$.
+
+    This function unranks `r` as a strict `k`-combination of `{0, ..., n + k - 2}` and applies the
+    inverse shift $m_i = c_i - i$.
+
+    Args:
+        ranks: Scalar or 1D array of integer ranks.
+        k: Size of each multiset.
+        n: Size of the underlying set (required when `order == "lex"`).
+        order: Canonical ordering, `"colex"` or `"lex"`.
+
+    Returns:
+        Array of shape `(k,)` for a scalar rank or `(m, k)` for `m` ranks.
+    """
+    ensure(order in ("lex", "colex"), f"Unknown order: {order!r}")
+    is_lex = order == "lex"
+    if is_lex:
+        ensure(n is not None, "n is required for lexicographical multiset unranking")
+    n_val = 0 if n is None else int(n)
+    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
+    out = _core.multiset_unrank(r_arr, n_val, int(k), is_lex)
+    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+
+
+def multiset_lex_successor(
+    m: ArrayLike, n: int, k: int, rank: int = 0
+) -> tuple[NDArray[np.int64], int]:
+    """Compute the next 0-based `k`-multiset in lexicographical order and its rank.
+
+    This function advances a multiset by one step in lexicographical order, or initializes
+    to `[0, ..., 0]` at rank `0` when `rank == -1`.
+
+    Args:
+        m: Current `k`-multiset with entries in `{0, ..., n - 1}`.
+        n: Number of elements in the underlying set.
+        k: Size of the multiset.
+        rank: Current rank, or `-1` to initialize.
+
+    Returns:
+        Tuple `(next_multiset, next_rank)`.
+    """
+    arr = np.asarray(m, dtype=np.int64).ravel()
+    next_arr, next_rank = _core.multiset_lex_successor(
+        arr.tolist(), int(n), int(k), int(rank)
+    )
+    return next_arr, int(next_rank)

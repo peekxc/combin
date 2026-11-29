@@ -1,215 +1,155 @@
+"""Contains functions for enumerating, ranking, unranking, and checking 0-based labeled trees and Prüfer sequences."""
+
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from . import _core
+from .utility import rank_1d_or_2d, unrank_scalar_or_1d
 
 
-from .utility import ensure
+def pruefer_check(p: ArrayLike) -> bool:
+    """Check whether a sequence is a valid 0-based Prüfer code for `n >= 3`.
 
+    This function verifies that `n = len(p) + 2 >= 3` and every node label lies in `{0, 1, ..., n - 1}`.
 
-def pruefer_check(p: np.ndarray) -> bool:
-	"""Check whether a sequence is a valid Prüfer code for n >= 3.
+    Args:
+        p: Array of shape `(n - 2,)` with 0-based node labels in `0..n-1`.
 
-	Args:
-	    p: Array of shape (n-2,) with 1-based node labels.
-
-	Returns:
-	    True if valid, False otherwise.
-	"""
-	p = np.asarray(p, int)
-	n = p.size + 2
-	return False if n < 3 else all((1 <= p) & (p <= n))
+    Returns:
+        True if valid, False otherwise.
+    """
+    arr = np.asarray(p, dtype=np.int64).ravel()
+    return _core.pruefer_check(arr.tolist())
 
 
 def pruefer_enum(n: int) -> int:
-	"""Return the number of labeled trees on n nodes via Prüfer sequences.
+    r"""Return the number of labeled trees on `n` nodes via Prüfer sequences.
 
-	Args:
-	    n: Number of nodes.
+    This function evaluates $n^{n-2}$ for $n \ge 3$ (`1` for $n = 2$, `0` for $n < 2$).
 
-	Returns:
-	    Integer count of Prüfer sequences (n^(n-2) for n>=3).
-	"""
-	if n < 2:
-		return 0
-	if n == 2:
-		return 1
-	return n ** (n - 2)
+    Args:
+        n: Number of nodes.
+
+    Returns:
+        Integer count of Prüfer sequences (`n^(n-2)` for `n >= 3`).
+    """
+    return int(_core.pruefer_enum(int(n)))
 
 
-def pruefer_rank(p: np.ndarray) -> int:
-	"""Compute the 0-based lexicographic rank of a Prüfer sequence.
+def pruefer_rank(p: ArrayLike) -> int | NDArray[np.uint64]:
+    """Compute the 0-based lexicographic rank of one or more 0-based Prüfer sequences.
 
-	Args:
-	    p: Array of shape (n-2,) with 1-based node labels.
+    This function evaluates the base-`n` integer represented by each Prüfer sequence `p`.
 
-	Returns:
-	    Integer rank in 0..n**(n-2)-1
-	"""
-	p = np.asarray(p, int)
-	ensure(pruefer_check(p), "illegal Prüfer sequence")
-	n = p.size + 2
-	rank = 0
-	k = 1
-	for i in reversed(range(n - 2)):
-		rank += k * (p[i] - 1)
-		k *= n
-	return rank
+    Args:
+        p: Array of shape `(n - 2,)` or 2D batch `(m, n - 2)` with 0-based node labels in `0..n-1`.
+
+    Returns:
+        Integer rank in `[0, n**(n-2))` for a 1D sequence, or a 1D `uint64` array for a 2D batch.
+    """
+    return rank_1d_or_2d(p, _core.pruefer_rank)
 
 
-def pruefer_to_tree(p: np.ndarray) -> np.ndarray:
-	"""Convert a Prüfer sequence to its corresponding tree as an edge list.
+def pruefer_to_tree(p: ArrayLike) -> NDArray[np.int64]:
+    """Convert a 0-based Prüfer sequence to its corresponding tree as an edge list.
 
-	Args:
-	    p: Array of shape (n-2,) with 1-based node labels.
+    This function decodes a Prüfer sequence of length `n - 2` into an `(n - 1, 2)` array of 0-based edges.
 
-	Returns:
-	    Array of shape (n-1, 2) with 1-based edges representing the tree.
-	"""
-	p = np.asarray(p, int)
-	if not pruefer_check(p):
-		raise ValueError("illegal Prüfer sequence")
-	n = p.size + 2
-	t = np.zeros((n - 1, 2), int)
+    Args:
+        p: Array of shape `(n - 2,)` with 0-based node labels in `0..n-1`.
 
-	# degrees
-	d = np.ones(n, int)
-	np.add.at(d, p - 1, 1)
-
-	for i in range(1, n):
-		# find the smallest leaf
-		leaves = np.where(d == 1)[0]
-		x = leaves[-1]  # in C code, x starts from n downward
-		if i == n - 1:
-			y = 0  # node 1 in 0-based index
-		else:
-			y = p[i - 1] - 1
-		t[i - 1, :] = [x + 1, y + 1]  # convert back to 1-based
-		d[x] -= 1
-		d[y] -= 1
-
-	return t
+    Returns:
+        Array of shape `(n - 1, 2)` with 0-based edges representing the tree.
+    """
+    arr = np.asarray(p, dtype=np.int64).ravel()
+    return _core.pruefer_to_tree(arr.tolist())
 
 
-def pruefer_successor(p: np.ndarray, rank: int) -> tuple[np.ndarray, int]:
-	"""Return the next Prüfer sequence in lexicographic order and its rank.
+def tree_to_pruefer(t: ArrayLike) -> NDArray[np.int64]:
+    """Convert a valid `(n - 1, 2)` 0-based tree edge array (`n >= 3`) to its 0-based Prüfer sequence.
 
-	If rank==-1, initializes p to all ones.
+    This function iteratively peels the largest-index leaf to construct the length `n - 2` Prüfer code.
 
-	Args:
-	    p: Array of shape (n-2,) with 1-based node labels.
-	    rank: Current rank, or -1 to initialize.
+    Args:
+        t: Array of shape `(n - 1, 2)` with 0-based node labels in `0..n-1`.
 
-	Returns:
-	    Tuple of (next Prüfer sequence array, next rank)
-	"""
-	p = np.asarray(p, int)
-	ensure(pruefer_check(p), "Illegal Prüfer sequence")
-
-	n = p.size + 2
-	p_next = p.copy()
-	if rank == -1:
-		p_next[:] = 1
-		return p_next, 0
-
-	j = n - 2
-	while j > 0 and p_next[j - 1] == n:
-		j -= 1
-
-	if j != 0:
-		p_next[j - 1] += 1
-		p_next[j:] = 1
-		rank += 1
-	else:
-		p_next[:] = 1
-		rank = 0
-
-	return p_next, rank
+    Returns:
+        Array of shape `(n - 2,)` containing the 0-based Prüfer sequence.
+    """
+    arr = np.ascontiguousarray(np.asarray(t, dtype=np.int64))
+    if arr.ndim != 2 or arr.shape[1] != 2:
+        raise ValueError("tree edge array must have shape (n - 1, 2)")
+    return _core.tree_to_pruefer(arr)
 
 
-def pruefer_unrank(rank: int, n: int) -> np.ndarray | None:
-	"""Return the Prüfer sequence corresponding to a 0-based lexicographic rank.
+def pruefer_successor(p: ArrayLike, rank: int) -> tuple[NDArray[np.int64], int]:
+    """Return the next 0-based Prüfer sequence in lexicographic order and its rank.
 
-	Args:
-	    rank: Integer rank, 0 <= rank < n**(n-2) for n>=3.
-	    n: Number of nodes.
+    This function increments the base-`n` Prüfer sequence, or initializes `p` to all zeros at
+    rank `0` if `rank == -1`.
 
-	Returns:
-	    Array of shape (n-2,) with 1-based node labels, or None if n<3.
-	"""
-	if n < 1:
-		raise ValueError("n must be >= 1")
-	if n < 3:
-		return None
+    Args:
+        p: Array of shape `(n - 2,)` with 0-based node labels in `0..n-1`.
+        rank: Current rank, or `-1` to initialize.
 
-	ncode = pruefer_enum(n)
-	if rank < 0 or rank >= ncode:
-		raise ValueError("illegal rank")
-
-	p = np.empty(n - 2, int)
-	r = rank
-	for i in reversed(range(n - 2)):
-		p[i] = (r % n) + 1
-		r = (r - (p[i] - 1)) // n
-	return p
+    Returns:
+        Tuple of `(next Prüfer sequence array, next rank)`.
+    """
+    arr = np.asarray(p, dtype=np.int64).ravel()
+    next_arr, next_rank = _core.pruefer_successor(arr.tolist(), int(rank))
+    return next_arr, int(next_rank)
 
 
-def tree_check(t: np.ndarray) -> bool:
-	"""Check whether an n-1 by 2 edge array represents a valid tree on $n$ nodes.
+def pruefer_unrank(rank: ArrayLike, n: int) -> NDArray[np.int64] | None:
+    """Return the 0-based Prüfer sequence corresponding to one or more 0-based lexicographic ranks.
 
-	Args:
-	    t: Array of shape (n-1, 2) with 1-based node labels.
+    This function extracts the base-`n` digits of each rank into an `(n - 2,)` array of node labels in `0..n-1`.
 
-	Returns:
-	    whether $t$ encodes a valid tree.
-	"""
-	t = np.asarray(t, int)
-	if t.ndim != 2 or t.shape[1] != 2:
-		return False
-	n = t.shape[0] + 1
-	if n < 1 or np.any((t < 1) | (t > n)):
-		return False
+    Args:
+        rank: Scalar integer or 1D array of ranks, `0 <= rank < n**(n-2)` for `n >= 3`.
+        n: Number of nodes.
 
-	# Compute degrees
-	d = np.zeros(n, int)
-	for i in range(2):
-		np.add.at(d, t[:, i] - 1, 1)
+    Returns:
+        Array of shape `(n - 2,)` for a scalar rank or `(m, n - 2)` for `m` ranks, or `None` if `n < 3`.
+    """
+    n_val = int(n)
+    if n_val < 3:
+        return None
 
-	t_copy = t.copy()
-	for _ in range(n - 1):
-		# find a leaf
-		leaves = np.where(d == 1)[0]
-		if leaves.size == 0:
-			return False
-		x = leaves[0]
+    def _scalar(r: int) -> NDArray[np.int64]:
+        out = _core.pruefer_unrank(r, n_val)
+        return np.empty(0, dtype=np.int64) if out is None else out
 
-		# find an edge containing x
-		mask0 = t_copy[:, 0] == x + 1
-		mask1 = t_copy[:, 1] == x + 1
-		idxs = np.where(mask0 | mask1)[0]
-		if idxs.size == 0:
-			return False
-		j = idxs[0]
+    return unrank_scalar_or_1d(rank, n_val - 2, _scalar)
 
-		# y is the neighbor
-		y = t_copy[j, 1] - 1 if t_copy[j, 0] - 1 == x else t_copy[j, 0] - 1
 
-		# remove edge
-		d[x] -= 1
-		d[y] -= 1
-		t_copy[j, :] = -t_copy[j, :]
+def tree_check(t: ArrayLike) -> bool:
+    """Check whether an `(n - 1, 2)` edge array represents a valid tree on `n` 0-based nodes.
 
-	return True
+    This function validates node bounds `0 <= u, v < n` and verifies acyclicity and connectivity by
+    iteratively pruning leaves.
+
+    Args:
+        t: Array of shape `(n - 1, 2)` with 0-based node labels in `0..n-1`.
+
+    Returns:
+        Whether `t` encodes a valid tree.
+    """
+    arr = np.asarray(t, dtype=np.int64)
+    if arr.ndim != 2 or arr.shape[1] != 2:
+        return False
+    return _core.tree_check(arr.ravel().tolist(), int(arr.shape[0]))
 
 
 def tree_enum(n: int) -> int:
-	"""Return the number of labeled trees on n nodes.
+    r"""Return the number of labeled trees on `n` nodes.
 
-	Args:
-	    n: Number of nodes.
+    This function evaluates Cayley's formula $n^{n-2}$ for $n \ge 3$ (`1` for $n \in \{1, 2\}$, `0` for $n < 1$).
 
-	Returns:
-	    Integer count.
-	"""
-	if n < 1:
-		return 0
-	if n in {1, 2}:
-		return 1
-	return n ** (n - 2)
+    Args:
+        n: Number of nodes.
+
+    Returns:
+        Integer count.
+    """
+    return int(_core.tree_enum(int(n)))

@@ -91,5 +91,6 @@
     "semaphore": "cpp",
     "stop_token": "cpp",
     "cfenv": "cpp"
-  }
+	},
+	"mesonbuild.selectRootDir": false
 }

@@ -1,0 +1,12 @@
+[package]
+name = "combin-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Core combinatorial enumeration, ranking, unranking, and validation kernels."
+
+[dependencies]
+num-integer = "0.1"
+num-traits = "0.2"

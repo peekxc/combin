@@ -1,32 +1,65 @@
 [project]
 site_name = "combin"
 site_author = "Matt Piekenbrock"
-site_description = "Lightweight implementation of various combinatorics routines."
+site_description = "Fast, vectorized combinatorial number systems and enumerated sets backed by Rust."
 copyright = "Copyright &copy; 2026 Matt Piekenbrock"
 extra_css = [
 	"stylesheets/styles.css",
 	"https://unpkg.com/katex@0/dist/katex.min.css"
 ]
 extra_javascript = [
-	# "https=//cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js",
-	# "javascripts/pyodide-setup.js",
 	"javascripts/katex.js",
 	"https://unpkg.com/katex@0/dist/katex.min.js",
 	"https://unpkg.com/katex@0/dist/contrib/auto-render.min.js"
 ]
-repo_url = "https=//github.com/peekxc/combin"
+repo_url = "https://github.com/peekxc/combin"
 repo_name = "peekxc/combin"
 nav = [
-  {"Home" = "index.md"},
-  {"Usage" = "usage.md"},
+	{"Home" = "index.md"},
+	{"Indexed Families" = [
+		{"Products" = "sets/product.md"},
+		{"Combinations" = "sets/combinations.md"},
+		{"Permutations" = "sets/permutations.md"},
+		{"Partitions" = "sets/partitions.md"},
+		{"Balanced Sequences" = "sets/balseq.md"},
+		{"Gray Codes" = "sets/graycode.md"},
+		{"Compositions" = "sets/compositions.md"}
+	]},
+	{"Specializations" = [
+		{"Multisets" = "specializations/multisets.md"},
+		{"Arrangements" = "specializations/arrangements.md"},
+		{"Simplicial" = "specializations/simplicial.md"},
+		{"Trees" = "specializations/trees.md"},
+		{"Pairing" = "specializations/pairing.md"},
+		{"Binomial" = "specializations/special.md"}
+	]},
+	{"Hashing" = [
+		{"Integer Mixers" = "hashing/mixers.md"},
+		{"Universal Hashing & LCGs" = "hashing/lcg.md"},
+		{"Primality & Prime Fields" = "hashing/primality.md"},
+		{"Minimal Perfect Hashing" = "hashing/mphf.md"}
+	]},
+	{"Applications" = [
+		{"Vectorizing Nested Loops" = "applications/vectorized_loops.md"},
+		{"Sparse Simplicial Complexes" = "applications/sparse_complexes.md"},
+		{"Zero-Memory Sampling & Shuffling" = "applications/random_sampling.md"}
+	]},
+	{"Dynamic Connectivity" = "connectivity.md"},
 	{"API Reference" = [
-		"api/combinations.md", 
-		"api/graycode.md",
-		"api/permutations.md",
-		"api/partitions.md",
-		"api/trees.md", 
-		"api/special.md"
-	]}
+		{"Products" = "api/product.md"},
+		{"Combinations" = "api/combinations.md"},
+		{"Permutations" = "api/permutations.md"},
+		{"Partitions" = "api/partitions.md"},
+		{"Balanced Sequences" = "api/balseq.md"},
+		{"Gray Codes" = "api/graycode.md"},
+		{"Compositions" = "api/compositions.md"},
+		{"Trees" = "api/trees.md"},
+		{"Pairing" = "api/pairing.md"},
+		{"Hashing & MPHF" = "api/hashing.md"},
+		{"Dynamic Connectivity" = "api/connectivity.md"},
+		{"Special" = "api/special.md"}
+	]},
+	{"Glossary" = "glossary.md"}
 ]
 
 [project.theme]
@@ -34,7 +67,7 @@ variant = "modern"
 language = "en"
 features = [
 	"content.action.edit",
-  "content.action.view",
+	"content.action.view",
 	"content.code.annotate",
 	"content.code.copy",
 	"content.code.select",
@@ -45,12 +78,12 @@ features = [
 	"navigation.indexes",
 	"navigation.instant",
 	"navigation.instant.prefetch",
-	"navigation.path", # breadcrumbs 
-	"navigation.top", # back to top button
-	"navigation.tracking", # anchor-tracking in ToC
+	"navigation.path",
+	"navigation.top",
+	"navigation.tracking",
+	# "navigation.expand",
 	"search.highlight",
-	"toc.follow",	# sidebar scrolls to active anchor
-	# "toc.integrate", # makes ToC on the let-side 
+	"toc.follow",
 ]
 palette.primary = "orange"
 palette.accent = "orange"
@@ -59,13 +92,22 @@ palette.accent = "orange"
 text = "Inter"
 code = "Jetbrains Mono"
 
+[project.markdown_extensions]
+admonition = { }
+attr_list = { }
+def_list = { }
+footnotes = { }
+tables = { }
+
 [project.markdown_extensions.toc]
-permalink = true 
+permalink = true
 
 [project.markdown_extensions.pymdownx]
+details = { }
 inlinehilite = { }
 snippets = { }
 superfences = { }
+tabbed.alternate_style = true
 highlight.use_pygments = true
 highlight.anchor_linenums = true
 highlight.line_spans = "__span"
@@ -75,44 +117,26 @@ arithmatex.generic = true
 [project.extra]
 generator = false
 
+[project.plugins."markdown-exec"]
+
 [project.plugins.mkdocstrings.handlers.python]
 paths = ["src"]
-inventories = ["https://docs.python.org/3/objects.inv", "https://numpy.org/doc/stable/objects.inv", "http://docs.scipy.org/doc/scipy/objects.inv"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
-force_inspection = true
+force_inspection = false
 docstring_style = "google"
 inherited_members = false
 show_source = false
-backlinks= "flat"
-annotations_path= "source"
-show_signature_annotations= false
-show_signature_type_parameters= false
-separate_signature= false
-modernize_annotations= true
-signature_crossrefs= true
-docstring_section_style= "list"
-show_if_no_docstring= false
-show_labels= true
-show_root_full_path= true
-show_symbol_type_heading= false
-show_symbol_type_toc= true
-
-
-
-# [project.markdown_extensions.pymdownx.highlight]
-# anchor_linenums = true
-# line_spans = "__span"
-# pygments_lang_class = true
-# [project.markdown_extensions.pymdownx.inlinehilite]
-# [project.markdown_extensions.pymdownx.snippets]
-# [project.markdown_extensions.pymdownx.superfences]
-
-#[project.theme.icon]
-#logo = "lucide/smile"
-#repo = "lucide/smile"
-
-# [[project.extra.social]]
-#icon = "fontawesome/brands/github"
-# link = "https=//github.com/user/repo"
-
+backlinks = false
+annotations_path = "source"
+show_signature_annotations = false	
+show_signature_type_parameters = true
+separate_signature = false
+modernize_annotations = true
+signature_crossrefs = true
+docstring_section_style = "list"
+show_if_no_docstring = false
+show_labels = true
+show_root_full_path = true
+show_symbol_type_heading = false
+show_symbol_type_toc = true
