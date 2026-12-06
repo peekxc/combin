@@ -1,5 +1,7 @@
 """Contains bijective pairing functions and 2D Morton (Z-order) space-filling curves on N^2 <-> N."""
 
+from collections.abc import Callable, Iterator
+from itertools import count
 from typing import Literal, TypeAlias
 
 import numpy as np
@@ -11,13 +13,21 @@ from .utility import ensure
 PairingMethod: TypeAlias = Literal["cantor", "szudzik", "rosenberg_strong", "morton"]
 
 
-def _as_pairs_2d(pairs: ArrayLike) -> tuple[NDArray[np.int64], bool]:
+def _as_pairs_2d(pairs: ArrayLike) -> NDArray[np.int64]:
     arr = np.asarray(pairs, dtype=np.int64)
-    is_single = arr.ndim == 1
     arr_2d = np.ascontiguousarray(np.atleast_2d(arr), dtype=np.int64)
     msg = "pairs must have shape (2,) or (m, 2)"
     ensure(arr_2d.ndim == 2 and arr_2d.shape[1] == 2, msg)
-    return arr_2d, is_single
+    return arr_2d
+
+
+def _unrank_pairs_1d(
+    ranks: ArrayLike,
+    kernel: Callable[[NDArray[np.uint64]], NDArray[np.int64]],
+) -> NDArray[np.int64]:
+    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
+    out = kernel(r_arr)
+    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
 
 
 def pair_check(pairs: ArrayLike, method: PairingMethod = "cantor") -> bool:
@@ -40,16 +50,13 @@ def pair_check(pairs: ArrayLike, method: PairingMethod = "cantor") -> bool:
         arr = arr.reshape(1, 2)
     elif arr.ndim != 2 or arr.shape[1] != 2 or arr.shape[0] == 0:
         return False
-    is_morton = method == "morton"
-    return _core.pair_check(arr.ravel().tolist(), int(arr.shape[0]), is_morton)
+    return _core.pair_check(arr.ravel().tolist(), int(arr.shape[0]), method == "morton")
 
 
 def cantor_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     r"""Rank 2D non-negative integer pairs using Cantor's diagonal pairing function.
 
-    This function evaluates Cantor's triangular bijection $\pi_{\text{cantor}} : \mathbb{N}^2 \to \mathbb{N}$:
-
-    $$ \pi_{\text{cantor}}(x, y) = \frac{(x + y)(x + y + 1)}{2} + y $$
+    This function evaluates Cantor's triangular bijection $\pi_{\text{cantor}}(x, y) = \frac{(x + y)(x + y + 1)}{2} + y$.
 
     Args:
         pairs: Array-like of shape `(2,)` or `(m, 2)` containing non-negative coordinate pairs `(x, y)`.
@@ -57,16 +64,13 @@ def cantor_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     Returns:
         1D `uint64` array of Cantor ranks.
     """
-    arr_2d, _ = _as_pairs_2d(pairs)
-    return _core.cantor_rank(arr_2d)
+    return _core.cantor_rank(_as_pairs_2d(pairs))
 
 
 def cantor_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     r"""Unrank non-negative integer ranks into 2D coordinate pairs using Cantor's inverse bijection.
 
-    This function inverts Cantor's triangular pairing function in exact 128-bit integer square-root arithmetic:
-
-    $$ w = \left\lfloor \frac{\lfloor\sqrt{8r + 1}\rfloor - 1}{2} \right\rfloor, \qquad y = r - \frac{w(w + 1)}{2}, \qquad x = w - y $$
+    This function inverts Cantor's triangular pairing in exact 128-bit integer square-root arithmetic.
 
     Args:
         ranks: Scalar or 1D array of integer ranks.
@@ -74,23 +78,13 @@ def cantor_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     Returns:
         Array of shape `(2,)` for a scalar rank or `(m, 2)` for `m` ranks.
     """
-    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
-    out = _core.cantor_unrank(r_arr)
-    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+    return _unrank_pairs_1d(ranks, _core.cantor_unrank)
 
 
 def szudzik_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     r"""Rank 2D non-negative integer pairs using Szudzik's square-shell pairing function.
 
-    This function maps `[0, M)^2` bijectively onto `[0, M^2)` with 100% square packing efficiency:
-
-    $$
-    \pi_{\text{szudzik}}(x, y) =
-    \begin{cases}
-        x^2 + x + y, & x \ge y, \\
-        y^2 + x, & x < y .
-    \end{cases}
-    $$
+    This function maps `[0, M)^2` bijectively onto `[0, M^2)` with 100% square packing efficiency.
 
     Args:
         pairs: Array-like of shape `(2,)` or `(m, 2)` containing non-negative coordinate pairs `(x, y)`.
@@ -98,22 +92,13 @@ def szudzik_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     Returns:
         1D `uint64` array of Szudzik ranks.
     """
-    arr_2d, _ = _as_pairs_2d(pairs)
-    return _core.szudzik_rank(arr_2d)
+    return _core.szudzik_rank(_as_pairs_2d(pairs))
 
 
 def szudzik_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     r"""Unrank non-negative integer ranks into 2D coordinate pairs using Szudzik's inverse bijection.
 
-    This function inverts Szudzik's square-shell pairing via $q = \lfloor\sqrt{r}\rfloor$ and $d = r - q^2$:
-
-    $$
-    \pi_{\text{szudzik}}^{-1}(r) =
-    \begin{cases}
-        (d,\; q), & d < q, \\
-        (q,\; d - q), & d \ge q .
-    \end{cases}
-    $$
+    This function recovers $(x, y)$ from $q = \lfloor\sqrt{r}\rfloor$ and $d = r - q^2$.
 
     Args:
         ranks: Scalar or 1D array of integer ranks.
@@ -121,18 +106,13 @@ def szudzik_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     Returns:
         Array of shape `(2,)` for a scalar rank or `(m, 2)` for `m` ranks.
     """
-    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
-    out = _core.szudzik_unrank(r_arr)
-    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+    return _unrank_pairs_1d(ranks, _core.szudzik_unrank)
 
 
 def rosenberg_strong_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     r"""Rank 2D non-negative integer pairs using the continuous Rosenberg-Strong square-shell pairing function.
 
-    This function orders pairs along each $\ell_\infty$ square shell $m = \max(x, y)$ continuously from
-    $(0, m) \to (m, m) \to (m, 0)$ with Manhattan step distance 1 inside each shell:
-
-    $$ \pi_{\text{rs}}(x, y) = m^2 + m + x - y, \qquad m = \max(x, y) $$
+    This function evaluates $\pi_{\text{rs}}(x, y) = m^2 + m + x - y$ where $m = \max(x, y)$.
 
     Args:
         pairs: Array-like of shape `(2,)` or `(m, 2)` containing non-negative coordinate pairs `(x, y)`.
@@ -140,22 +120,13 @@ def rosenberg_strong_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     Returns:
         1D `uint64` array of Rosenberg-Strong ranks.
     """
-    arr_2d, _ = _as_pairs_2d(pairs)
-    return _core.rosenberg_strong_rank(arr_2d)
+    return _core.rosenberg_strong_rank(_as_pairs_2d(pairs))
 
 
 def rosenberg_strong_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     r"""Unrank non-negative integer ranks into 2D coordinate pairs using the Rosenberg-Strong inverse bijection.
 
-    This function recovers $(x, y)$ from $m = \lfloor\sqrt{r}\rfloor$ and $d = r - m^2$:
-
-    $$
-    \pi_{\text{rs}}^{-1}(r) =
-    \begin{cases}
-        (d,\; m), & d < m, \\
-        (m,\; 2m - d), & d \ge m .
-    \end{cases}
-    $$
+    This function recovers $(x, y)$ from $m = \lfloor\sqrt{r}\rfloor$ and $d = r - m^2$.
 
     Args:
         ranks: Scalar or 1D array of integer ranks.
@@ -163,18 +134,13 @@ def rosenberg_strong_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     Returns:
         Array of shape `(2,)` for a scalar rank or `(m, 2)` for `m` ranks.
     """
-    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
-    out = _core.rosenberg_strong_unrank(r_arr)
-    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+    return _unrank_pairs_1d(ranks, _core.rosenberg_strong_unrank)
 
 
 def morton_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     r"""Encode 2D 32-bit unsigned coordinates `(x, y)` into 64-bit Morton codes (Z-order curve ranks).
 
-    This function interleaves the binary digits of $x$ (placed at even bit positions $2b$) and $y$
-    (placed at odd bit positions $2b + 1$):
-
-    $$ \pi_{\text{morton}}(x, y) = \sum_{b=0}^{31} \left( x_b \, 2^{2b} + y_b \, 2^{2b + 1} \right) $$
+    This function interleaves the binary digits of $x$ (even bit positions) and $y$ (odd bit positions).
 
     Args:
         pairs: Array-like of shape `(2,)` or `(m, 2)` with coordinates in `[0, 2^32 - 1]`.
@@ -182,15 +148,13 @@ def morton_rank(pairs: ArrayLike) -> NDArray[np.uint64]:
     Returns:
         1D `uint64` array of 64-bit 2D Morton codes.
     """
-    arr_2d, _ = _as_pairs_2d(pairs)
-    return _core.morton_rank(arr_2d)
+    return _core.morton_rank(_as_pairs_2d(pairs))
 
 
 def morton_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     r"""Decode 64-bit Morton codes (Z-order curve ranks) back into 2D coordinate pairs `(x, y)`.
 
-    This function compacts the even bits of each 64-bit rank into $x \in [0, 2^{32})$ and the odd bits
-    into $y \in [0, 2^{32})$ in $O(1)$ bitwise operations.
+    This function compacts the even bits into $x \in [0, 2^{32})$ and the odd bits into $y \in [0, 2^{32})$.
 
     Args:
         ranks: Scalar or 1D array of 64-bit Morton codes.
@@ -198,12 +162,10 @@ def morton_unrank(ranks: ArrayLike) -> NDArray[np.int64]:
     Returns:
         Array of shape `(2,)` for a scalar rank or `(m, 2)` for `m` ranks.
     """
-    r_arr = np.ascontiguousarray(np.atleast_1d(ranks), dtype=np.uint64)
-    out = _core.morton_unrank(r_arr)
-    return out.ravel() if r_arr.size == 1 and np.ndim(ranks) == 0 else out
+    return _unrank_pairs_1d(ranks, _core.morton_unrank)
 
 
-def pair_to_rank(
+def pair_rank(
     pairs: ArrayLike,
     method: PairingMethod = "cantor",
 ) -> NDArray[np.uint64]:
@@ -230,7 +192,7 @@ def pair_to_rank(
     raise ValueError(msg)
 
 
-def rank_to_pair(
+def pair_unrank(
     ranks: ArrayLike,
     method: PairingMethod = "cantor",
 ) -> NDArray[np.int64]:
@@ -275,10 +237,23 @@ def pair_successor(
     Returns:
         Tuple `(next_pair, next_rank)`.
     """
-    if rank == -1:
-        return np.zeros(2, dtype=np.int64), 0
-    ensure(pair_check(pair, method=method), "illegal coordinate pair")
-    curr_rank = int(pair_to_rank(pair, method=method)[0]) if rank == 0 else int(rank)
-    next_rank = curr_rank + 1
-    next_pair = rank_to_pair(next_rank, method=method)
-    return next_pair, next_rank
+    arr = np.asarray(pair, dtype=np.int64).ravel()
+    return _core.pair_successor(arr.tolist(), rank, method)
+
+
+def pair_enum(
+    method: PairingMethod = "cantor",
+    stop: int | None = None,
+) -> Iterator[NDArray[np.int64]]:
+    """Enumerate 2D lattice pairs `(x, y)` along the chosen pairing curve lazily as a generator.
+
+    Args:
+        method: Pairing bijection (`"cantor"`, `"szudzik"`, `"rosenberg_strong"`, or `"morton"`).
+        stop: Optional exclusive upper rank bound (infinite generator when `None`).
+
+    Yields:
+        1D `int64` arrays of shape `(2,)`.
+    """
+    rank_iter = count() if stop is None else range(stop)
+    for r in rank_iter:
+        yield pair_unrank(r, method=method)

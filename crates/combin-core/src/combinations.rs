@@ -1,276 +1,223 @@
 //! Enumeration, ranking, unranking, and validation of 0-based `k`-combinations.
 
+use ndarray::{s, Array1, Array2, ArrayView1, ArrayView2, ArrayViewMut1, Axis, ShapeBuilder};
+
 use crate::error::CombinError;
 use crate::special::{binom_checked, binom_u64, find_n};
+use crate::{unrank_rows, unrank_rows_try};
 
 /// Checks whether `c` is a valid strictly increasing 0-based `k`-combination from `{0, ..., n - 1}`.
 pub fn comb_check(c: &[i64], n: usize) -> bool {
     let n_i64 = n as i64;
-    for (i, &val) in c.iter().enumerate() {
-        if val < 0 || val >= n_i64 {
-            return false;
-        }
-        if i > 0 && val <= c[i - 1] {
-            return false;
-        }
-    }
-    true
+    c.iter().all(|&v| v >= 0 && v < n_i64) && c.windows(2).all(|w| w[0] < w[1])
 }
 
-/// Generates all `C(n, k)` combinations in lexicographical order into a flat `(C(n, k) * k)` buffer.
-pub fn combs_into(n: usize, k: usize, out: &mut [i64]) -> Result<(), CombinError> {
+/// Generates all `C(n, k)` combinations in lexicographical order as a 2D array.
+///
+/// When `col_major` is `false`, returns a row-major `(C(n, k), k)` array; when `col_major` is
+/// `true`, populates a Fortran-ordered `(C(n, k), k)` buffer and returns its zero-copy transposed
+/// `(k, C(n, k))` C-contiguous view so Python `.T` yields an F-contiguous `(C(n, k), k)` array.
+pub fn combs(n: usize, k: usize, col_major: bool) -> Result<Array2<i64>, CombinError> {
     if k > n {
-        return Ok(());
+        return Ok(Array2::zeros((0, 0)));
     }
-    let total = binom_checked(n as i64, k as i64)? as usize;
-    if out.len() != total * k {
-        return Err(CombinError::InvalidArgument(
-            "output slice length does not match C(n, k) * k",
-        ));
-    }
+    let total = usize::try_from(binom_checked(n as i64, k as i64)?)
+        .map_err(|_| CombinError::Overflow("combination count exceeds addressable memory"))?;
+    let mut out = if col_major {
+        Array2::zeros((total, k).f())
+    } else {
+        Array2::zeros((total, k))
+    };
     if k == 0 || total == 0 {
-        return Ok(());
+        return Ok(if col_major { out.reversed_axes() } else { out });
     }
     let n_i64 = n as i64;
     match k {
-        1 => {
-            for (i, slot) in out.iter_mut().enumerate() {
-                *slot = i as i64;
-            }
-        }
+        1 => out.column_mut(0).assign(&Array1::from_iter(0..n_i64)),
         2 => {
             let mut idx = 0;
             for i in 0..(n_i64 - 1) {
                 for j in (i + 1)..n_i64 {
-                    out[idx] = i;
-                    out[idx + 1] = j;
-                    idx += 2;
-                }
-            }
-        }
-        3 => {
-            let mut idx = 0;
-            for i in 0..(n_i64 - 2) {
-                for j in (i + 1)..(n_i64 - 1) {
-                    for l in (j + 1)..n_i64 {
-                        out[idx] = i;
-                        out[idx + 1] = j;
-                        out[idx + 2] = l;
-                        idx += 3;
-                    }
-                }
-            }
-        }
-        _ => {
-            let mut curr: Vec<i64> = (0..k as i64).collect();
-            let last_max = n_i64 - 1;
-            for row in out.chunks_exact_mut(k) {
-                row.copy_from_slice(&curr);
-                if curr[k - 1] < last_max {
-                    curr[k - 1] += 1;
-                } else {
-                    let mut i = k - 1;
-                    while i > 0 && curr[i - 1] == (n - k + i - 1) as i64 {
-                        i -= 1;
-                    }
-                    if i > 0 {
-                        let base = curr[i - 1] + 1;
-                        for (offset, slot) in curr[(i - 1)..k].iter_mut().enumerate() {
-                            *slot = base + (offset as i64);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Generates all `C(n, k)` combinations in lexicographical order into a flat `(k * C(n, k))` column-major buffer.
-pub fn combs_col_into(n: usize, k: usize, out: &mut [i64]) -> Result<(), CombinError> {
-    if k > n {
-        return Ok(());
-    }
-    let total = binom_checked(n as i64, k as i64)? as usize;
-    if out.len() != total * k {
-        return Err(CombinError::InvalidArgument(
-            "output slice length does not match C(n, k) * k",
-        ));
-    }
-    if k == 0 || total == 0 {
-        return Ok(());
-    }
-    let n_i64 = n as i64;
-    match k {
-        1 => {
-            for (i, slot) in out.iter_mut().enumerate() {
-                *slot = i as i64;
-            }
-        }
-        2 => {
-            let (col0, col1) = out.split_at_mut(total);
-            let mut idx = 0;
-            for i in 0..(n_i64 - 1) {
-                for j in (i + 1)..n_i64 {
-                    col0[idx] = i;
-                    col1[idx] = j;
+                    out[[idx, 0]] = i;
+                    out[[idx, 1]] = j;
                     idx += 1;
                 }
             }
         }
         3 => {
-            let (col0, rest) = out.split_at_mut(total);
-            let (col1, col2) = rest.split_at_mut(total);
             let mut idx = 0;
             for i in 0..(n_i64 - 2) {
                 for j in (i + 1)..(n_i64 - 1) {
                     for l in (j + 1)..n_i64 {
-                        col0[idx] = i;
-                        col1[idx] = j;
-                        col2[idx] = l;
+                        out[[idx, 0]] = i;
+                        out[[idx, 1]] = j;
+                        out[[idx, 2]] = l;
                         idx += 1;
                     }
                 }
             }
         }
         _ => {
-            let mut curr: Vec<i64> = (0..k as i64).collect();
+            let mut curr = Array1::from_iter(0..k as i64);
             let last_max = n_i64 - 1;
-            for row_idx in 0..total {
-                for (col_idx, &val) in curr.iter().enumerate() {
-                    out[col_idx * total + row_idx] = val;
-                }
+            for mut row in out.rows_mut() {
+                row.assign(&curr);
                 if curr[k - 1] < last_max {
                     curr[k - 1] += 1;
-                } else {
-                    let mut i = k - 1;
-                    while i > 0 && curr[i - 1] == (n - k + i - 1) as i64 {
-                        i -= 1;
-                    }
-                    if i > 0 {
-                        let base = curr[i - 1] + 1;
-                        for (offset, slot) in curr[(i - 1)..k].iter_mut().enumerate() {
-                            *slot = base + (offset as i64);
-                        }
-                    }
+                } else if let Some(i) = (1..k)
+                    .rev()
+                    .find(|&i| curr[i - 1] != (n - k + i - 1) as i64)
+                {
+                    let base = curr[i - 1] + 1;
+                    curr.slice_mut(s![(i - 1)..k])
+                        .assign(&Array1::from_iter(base..base + (k - i + 1) as i64));
                 }
             }
         }
     }
-    Ok(())
+    Ok(if col_major { out.reversed_axes() } else { out })
+}
+
+/// Generates all `C(n, k)` combinations in `"lex"`, `"colex"`, or `"gray"` order.
+pub fn combs_ordered(
+    n: usize,
+    k: usize,
+    order: &str,
+    col_major: bool,
+) -> Result<Array2<i64>, CombinError> {
+    if order == "lex" {
+        return combs(n, k, col_major);
+    }
+    if order != "colex" && order != "gray" {
+        return Err(CombinError::InvalidArgument(
+            "unknown combination order (expected 'lex', 'colex', or 'gray')",
+        ));
+    }
+    if k > n {
+        return Ok(Array2::zeros((0, 0)));
+    }
+    let total_u64 = binom_checked(n as i64, k as i64)?;
+    let _ = usize::try_from(total_u64)
+        .map_err(|_| CombinError::Overflow("combination count exceeds addressable memory"))?;
+    let ranks = Array1::from_iter(0..total_u64);
+    let out = if order == "colex" {
+        comb_unrank_colex(ranks.view(), k)
+    } else {
+        comb_unrank_gray(ranks.view(), k)
+    };
+    if col_major {
+        let mut f_buf = Array2::<i64>::zeros((out.nrows(), out.ncols()).f());
+        f_buf.assign(&out);
+        Ok(f_buf.reversed_axes())
+    } else {
+        Ok(out)
+    }
 }
 
 /// Computes the colexicographical rank of a single `k`-combination.
 #[inline]
 pub fn comb_rank_colex_scalar(c: &[i64], is_sorted: bool) -> u64 {
-    if is_sorted {
-        let mut sum = 0u64;
-        for (i, &ci) in c.iter().enumerate() {
-            sum = sum.wrapping_add(binom_u64(ci, (i + 1) as i64));
-        }
-        sum
-    } else {
-        let mut buf: Vec<i64> = c.to_vec();
+    if !is_sorted {
+        let mut buf = c.to_vec();
         buf.sort_unstable();
-        let mut sum = 0u64;
-        for (i, &ci) in buf.iter().enumerate() {
-            sum = sum.wrapping_add(binom_u64(ci, (i + 1) as i64));
-        }
-        sum
+        return comb_rank_colex_scalar(&buf, true);
     }
+    c.iter().enumerate().fold(0u64, |acc, (i, &ci)| {
+        acc.wrapping_add(binom_u64(ci, (i + 1) as i64))
+    })
 }
 
-/// Computes colexicographical ranks for a batch of `m` combinations of width `k`.
-pub fn comb_rank_colex_into(
-    combs: &[i64],
-    m: usize,
-    k: usize,
-    is_sorted: bool,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if combs.len() != m * k || out.len() != m {
-        return Err(CombinError::InvalidArgument(
-            "input/output dimensions do not match (m, k)",
-        ));
+/// Computes the revolving-door Gray code rank of a single `k`-combination.
+///
+/// Adjacent combinations in revolving-door order differ by swapping exactly one element.
+#[inline]
+pub fn comb_rank_gray_scalar(c: &[i64], is_sorted: bool) -> u64 {
+    if !is_sorted {
+        let mut buf = c.to_vec();
+        buf.sort_unstable();
+        return comb_rank_gray_scalar(&buf, true);
     }
+    c.iter().enumerate().fold(0u64, |acc, (i, &ci)| {
+        binom_u64(ci + 1, (i + 1) as i64)
+            .wrapping_sub(1)
+            .wrapping_sub(acc)
+    })
+}
+
+fn rank_combs_batch(
+    combs: ArrayView2<'_, i64>,
+    is_sorted: bool,
+    f: impl Fn(&[i64]) -> u64,
+) -> Array1<u64> {
+    let k = combs.ncols();
     if k == 0 {
-        out.fill(0);
-        return Ok(());
+        return Array1::zeros(combs.nrows());
     }
     let mut scratch = vec![0i64; k];
-    for (row, dst) in combs.chunks_exact(k).zip(out.iter_mut()) {
+    Array1::from_iter(combs.rows().into_iter().map(|row| {
         if is_sorted {
-            *dst = comb_rank_colex_scalar(row, true);
-        } else {
-            scratch.copy_from_slice(row);
-            scratch.sort_unstable();
-            *dst = comb_rank_colex_scalar(&scratch, true);
+            if let Some(s) = row.as_slice() {
+                return f(s);
+            }
         }
-    }
-    Ok(())
+        for (dst, &v) in scratch.iter_mut().zip(row.iter()) {
+            *dst = v;
+        }
+        if !is_sorted {
+            scratch.sort_unstable();
+        }
+        f(&scratch)
+    }))
+}
+
+/// Computes colexicographical ranks for a 2D `(m, k)` batch of combinations.
+pub fn comb_rank_colex(combs: ArrayView2<'_, i64>, is_sorted: bool) -> Array1<u64> {
+    rank_combs_batch(combs, is_sorted, |s| comb_rank_colex_scalar(s, true))
+}
+
+/// Computes revolving-door Gray code ranks for a 2D `(m, k)` batch of combinations.
+pub fn comb_rank_gray(combs: ArrayView2<'_, i64>, is_sorted: bool) -> Array1<u64> {
+    rank_combs_batch(combs, is_sorted, |s| comb_rank_gray_scalar(s, true))
 }
 
 /// Computes the lexicographical rank of a single `k`-combination from `{0, ..., n - 1}`.
 #[inline]
 pub fn comb_rank_lex_scalar(c: &[i64], n: usize, total: u64, is_sorted: bool) -> u64 {
-    let k = c.len();
-    let n_i64 = n as i64;
-    if is_sorted {
-        let mut val = 0u64;
-        for (i, &ci) in c.iter().enumerate() {
-            val = val.wrapping_add(binom_u64((n_i64 - 1) - ci, (k - i) as i64));
-        }
-        (total - 1).wrapping_sub(val)
-    } else {
-        let mut buf: Vec<i64> = c.to_vec();
+    if !is_sorted {
+        let mut buf = c.to_vec();
         buf.sort_unstable();
-        let mut val = 0u64;
-        for (i, &ci) in buf.iter().enumerate() {
-            val = val.wrapping_add(binom_u64((n_i64 - 1) - ci, (k - i) as i64));
-        }
-        (total - 1).wrapping_sub(val)
+        return comb_rank_lex_scalar(&buf, n, total, true);
     }
+    let (k, n1) = (c.len(), n as i64 - 1);
+    let val = c.iter().enumerate().fold(0u64, |acc, (i, &ci)| {
+        acc.wrapping_add(binom_u64(n1 - ci, (k - i) as i64))
+    });
+    (total - 1).wrapping_sub(val)
 }
 
-/// Computes lexicographical ranks for a batch of `m` combinations of width `k`.
-pub fn comb_rank_lex_into(
-    combs: &[i64],
-    m: usize,
+/// Computes lexicographical ranks for a 2D `(m, k)` batch of combinations.
+pub fn comb_rank_lex(
+    combs: ArrayView2<'_, i64>,
     n: usize,
-    k: usize,
     total_opt: Option<u64>,
     is_sorted: bool,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if combs.len() != m * k || out.len() != m {
-        return Err(CombinError::InvalidArgument(
-            "input/output dimensions do not match (m, k)",
-        ));
-    }
+) -> Result<Array1<u64>, CombinError> {
+    let k = combs.ncols();
     if k == 0 {
-        out.fill(0);
-        return Ok(());
+        return Ok(Array1::zeros(combs.nrows()));
     }
     let total = match total_opt {
         Some(t) => t,
         None => binom_checked(n as i64, k as i64)?,
     };
-    let mut scratch = vec![0i64; k];
-    for (row, dst) in combs.chunks_exact(k).zip(out.iter_mut()) {
-        if is_sorted {
-            *dst = comb_rank_lex_scalar(row, n, total, true);
-        } else {
-            scratch.copy_from_slice(row);
-            scratch.sort_unstable();
-            *dst = comb_rank_lex_scalar(&scratch, n, total, true);
-        }
-    }
-    Ok(())
+    Ok(rank_combs_batch(combs, is_sorted, |s| {
+        comb_rank_lex_scalar(s, n, total, true)
+    }))
 }
 
 /// Unranks a single colexicographical rank into a 0-based `k`-combination using `find_n`.
 #[inline]
-pub fn comb_unrank_colex_scalar(mut r: u64, k: usize, out: &mut [i64]) {
+pub fn comb_unrank_colex_scalar(mut r: u64, k: usize, mut out: ArrayViewMut1<'_, i64>) {
     for i in (1..=k).rev() {
         let mut m = (i as u64).max(find_n(r, i));
         while binom_u64(m as i64, i as i64) <= r {
@@ -281,25 +228,39 @@ pub fn comb_unrank_colex_scalar(mut r: u64, k: usize, out: &mut [i64]) {
     }
 }
 
-/// Unranks a slice of colexicographical ranks into a flat `(ranks.len() * k)` buffer.
-pub fn comb_unrank_colex_into(ranks: &[u64], k: usize, out: &mut [i64]) -> Result<(), CombinError> {
-    if out.len() != ranks.len() * k {
-        return Err(CombinError::InvalidArgument(
-            "output slice length does not match ranks.len() * k",
-        ));
+/// Unranks a 1D view of colexicographical ranks into an `(m, k)` 2D array.
+pub fn comb_unrank_colex(ranks: ArrayView1<'_, u64>, k: usize) -> Array2<i64> {
+    unrank_rows(ranks, k, |r, row| comb_unrank_colex_scalar(r, k, row))
+}
+
+/// Unranks a single revolving-door Gray code rank into a 0-based `k`-combination using `find_n`.
+#[inline]
+pub fn comb_unrank_gray_scalar(mut r: u64, k: usize, mut out: ArrayViewMut1<'_, i64>) {
+    for i in (1..=k).rev() {
+        let mut m = (i as u64).max(find_n(r, i));
+        while binom_u64(m as i64, i as i64) <= r {
+            m += 1;
+        }
+        let x = (m - 1) as i64;
+        out[i - 1] = x;
+        r = binom_u64(x + 1, i as i64) - 1 - r;
     }
-    if k == 0 {
-        return Ok(());
-    }
-    for (&r, row) in ranks.iter().zip(out.chunks_exact_mut(k)) {
-        comb_unrank_colex_scalar(r, k, row);
-    }
-    Ok(())
+}
+
+/// Unranks a 1D view of revolving-door Gray code ranks into an `(m, k)` 2D array.
+pub fn comb_unrank_gray(ranks: ArrayView1<'_, u64>, k: usize) -> Array2<i64> {
+    unrank_rows(ranks, k, |r, row| comb_unrank_gray_scalar(r, k, row))
 }
 
 /// Unranks a single lexicographical rank into a 0-based `k`-combination via lex/colex duality.
 #[inline]
-pub fn comb_unrank_lex_scalar(r: u64, n: usize, k: usize, total: u64, out: &mut [i64]) {
+pub fn comb_unrank_lex_scalar(
+    r: u64,
+    n: usize,
+    k: usize,
+    total: u64,
+    mut out: ArrayViewMut1<'_, i64>,
+) {
     let mut q = (total - 1).wrapping_sub(r);
     let n_minus_1 = (n as i64) - 1;
     for i in (1..=k).rev() {
@@ -312,26 +273,19 @@ pub fn comb_unrank_lex_scalar(r: u64, n: usize, k: usize, total: u64, out: &mut 
     }
 }
 
-/// Unranks a slice of lexicographical ranks into a flat `(ranks.len() * k)` buffer.
-pub fn comb_unrank_lex_into(
-    ranks: &[u64],
+/// Unranks a 1D view of lexicographical ranks into an `(m, k)` 2D array.
+pub fn comb_unrank_lex(
+    ranks: ArrayView1<'_, u64>,
     n: usize,
     k: usize,
-    out: &mut [i64],
-) -> Result<(), CombinError> {
-    if out.len() != ranks.len() * k {
-        return Err(CombinError::InvalidArgument(
-            "output slice length does not match ranks.len() * k",
-        ));
-    }
+) -> Result<Array2<i64>, CombinError> {
     if k == 0 {
-        return Ok(());
+        return Ok(Array2::zeros((ranks.len(), 0)));
     }
     let total = binom_checked(n as i64, k as i64)?;
-    for (&r, row) in ranks.iter().zip(out.chunks_exact_mut(k)) {
-        comb_unrank_lex_scalar(r, n, k, total, row);
-    }
-    Ok(())
+    Ok(unrank_rows(ranks, k, |r, row| {
+        comb_unrank_lex_scalar(r, n, k, total, row)
+    }))
 }
 
 /// Computes the lexicographical successor of a 0-based `k`-combination from `{0, ..., n - 1}`.
@@ -340,33 +294,56 @@ pub fn comb_lex_successor(
     n: usize,
     k: usize,
     rank: i64,
-) -> Result<(Vec<i64>, u64), CombinError> {
+) -> Result<(Array1<i64>, u64), CombinError> {
     if k > n {
         return Err(CombinError::InvalidArgument("k must be <= n"));
     }
     if rank == -1 {
-        return Ok(((0..k as i64).collect(), 0));
+        return Ok((Array1::from_iter(0..k as i64), 0));
     }
     if c.len() != k || !comb_check(c, n) {
         return Err(CombinError::InvalidArgument("illegal k-combination"));
     }
-    let mut next = c.to_vec();
-    let mut isave = 0usize;
-    for i in (1..=k).rev() {
-        if next[i - 1] != (n - k + i - 1) as i64 {
-            isave = i;
-            break;
-        }
-    }
-    if isave == 0 {
-        Ok(((0..k as i64).collect(), 0))
-    } else {
-        let base = next[isave - 1] + 1;
-        for (offset, slot) in next[(isave - 1)..k].iter_mut().enumerate() {
-            *slot = base + (offset as i64);
-        }
+    let mut next = Array1::from_vec(c.to_vec());
+    if let Some(i) = (1..=k)
+        .rev()
+        .find(|&i| next[i - 1] != (n - k + i - 1) as i64)
+    {
+        let base = next[i - 1] + 1;
+        next.slice_mut(s![(i - 1)..k])
+            .assign(&Array1::from_iter(base..base + (k - i + 1) as i64));
         Ok((next, (rank as u64) + 1))
+    } else {
+        Ok((Array1::from_iter(0..k as i64), 0))
     }
+}
+
+/// Computes the revolving-door Gray code successor of a 0-based `k`-combination from `{0, ..., n - 1}`.
+pub fn comb_gray_successor(
+    c: &[i64],
+    n: usize,
+    k: usize,
+    rank: i64,
+) -> Result<(Array1<i64>, u64), CombinError> {
+    if k > n {
+        return Err(CombinError::InvalidArgument("k must be <= n"));
+    }
+    if rank == -1 {
+        return Ok((Array1::from_iter(0..k as i64), 0));
+    }
+    if c.len() != k || !comb_check(c, n) {
+        return Err(CombinError::InvalidArgument("illegal k-combination"));
+    }
+    let total = binom_checked(n as i64, k as i64)?;
+    let curr_r = if rank > 0 {
+        rank as u64
+    } else {
+        comb_rank_gray_scalar(c, true)
+    };
+    let next_r = if curr_r + 1 >= total { 0 } else { curr_r + 1 };
+    let mut next = Array1::zeros(k);
+    comb_unrank_gray_scalar(next_r, k, next.view_mut());
+    Ok((next, next_r))
 }
 
 // ============================================================================
@@ -380,22 +357,19 @@ pub fn comb_lex_successor(
 /// `r = sum_{j=0}^{k-1} C(c_j, j + 1)`, deleting vertex `c_{k - 1 - i}` produces the face rank
 /// in `O(k)` time in a single unranking pass without re-ranking individual faces.
 #[inline]
-pub fn comb_boundary_ranks_colex_scalar(r: u64, k: usize, out_faces: &mut [u64]) {
+pub fn comb_boundary_ranks_colex_scalar(r: u64, k: usize, mut out_faces: ArrayViewMut1<'_, u64>) {
     if k <= 1 {
         return;
     }
-    let mut idx_below = r;
-    let mut idx_above = 0u64;
-    for (step, i) in (1..=k).rev().enumerate() {
+    let (mut idx_below, mut idx_above) = (r, 0u64);
+    for i in (1..=k).rev() {
         let mut m = (i as u64).max(find_n(idx_below, i));
         while binom_u64(m as i64, i as i64) <= idx_below {
             m += 1;
         }
         let v = m - 1;
-        let c = binom_u64(v as i64, i as i64);
-        idx_below -= c;
+        idx_below -= binom_u64(v as i64, i as i64);
         // Deleting vertex v (which is c_{i - 1}, the (i - 1)-th vertex in ascending order)
-        let _ = step;
         out_faces[i - 1] = idx_above + idx_below;
         if i >= 2 {
             idx_above += binom_u64(v as i64, (i - 1) as i64);
@@ -411,13 +385,13 @@ pub fn comb_boundary_ranks_lex_scalar(
     n: usize,
     k: usize,
     total: u64,
-    out_faces: &mut [u64],
+    mut out_faces: ArrayViewMut1<'_, u64>,
 ) {
     if k <= 1 {
         return;
     }
-    let mut vertices = vec![0i64; k];
-    comb_unrank_lex_scalar(r, n, k, total, &mut vertices);
+    let mut vertices = Array1::<i64>::zeros(k);
+    comb_unrank_lex_scalar(r, n, k, total, vertices.view_mut());
     let face_total = binom_u64(n as i64, (k - 1) as i64);
     let n_i64 = n as i64;
 
@@ -428,47 +402,40 @@ pub fn comb_boundary_ranks_lex_scalar(
     }
     let mut prefix = 0u64;
     for i in 0..k {
-        let dual_val = prefix + suffix[i + 1];
-        out_faces[i] = (face_total - 1).wrapping_sub(dual_val);
+        out_faces[i] = (face_total - 1).wrapping_sub(prefix + suffix[i + 1]);
         if i + 1 < k {
             prefix += binom_u64((n_i64 - 1) - vertices[i], (k - 1 - i) as i64);
         }
     }
 }
 
-/// Batch-computes the `(ranks.len() * k)` matrix of codimension-1 boundary face ranks
-/// for a slice of `k`-combination ranks in either colexicographical or lexicographical order.
-pub fn comb_boundary_ranks_into(
-    ranks: &[u64],
+/// Batch-computes the `(ranks.len(), k)` matrix of codimension-1 boundary face ranks
+/// for a 1D view of `k`-combination ranks in either colexicographical or lexicographical order.
+pub fn comb_boundary_ranks(
+    ranks: ArrayView1<'_, u64>,
     n: usize,
     k: usize,
     is_lex: bool,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
+) -> Result<Array2<u64>, CombinError> {
     if k < 2 {
         return Err(CombinError::InvalidArgument(
             "simplicial boundary requires combination size k >= 2",
         ));
     }
-    if out.len() != ranks.len() * k {
-        return Err(CombinError::InvalidArgument(
-            "out length must equal ranks.len() * k",
-        ));
-    }
     if is_lex {
         let total = binom_checked(n as i64, k as i64)?;
-        for (&r, row) in ranks.iter().zip(out.chunks_exact_mut(k)) {
+        unrank_rows_try(ranks, k, |r, row| {
             if r >= total {
                 return Err(CombinError::RankOutOfBounds { rank: r, total });
             }
             comb_boundary_ranks_lex_scalar(r, n, k, total, row);
-        }
+            Ok(())
+        })
     } else {
-        for (&r, row) in ranks.iter().zip(out.chunks_exact_mut(k)) {
-            comb_boundary_ranks_colex_scalar(r, k, row);
-        }
+        Ok(unrank_rows(ranks, k, |r, row| {
+            comb_boundary_ranks_colex_scalar(r, k, row)
+        }))
     }
-    Ok(())
 }
 
 // ============================================================================
@@ -491,90 +458,65 @@ pub fn multiset_count(n: usize, k: usize) -> Result<u64, CombinError> {
 /// (`0 <= m_0 <= m_1 <= ... <= m_{k - 1} < n`).
 pub fn multiset_check(m: &[i64], n: usize) -> bool {
     let n_i64 = n as i64;
-    for (i, &val) in m.iter().enumerate() {
-        if val < 0 || val >= n_i64 {
-            return false;
-        }
-        if i > 0 && val < m[i - 1] {
-            return false;
-        }
-    }
-    true
+    m.iter().all(|&v| v >= 0 && v < n_i64) && m.windows(2).all(|w| w[0] <= w[1])
 }
 
-/// Batch-ranks `m_count` multisets of width `k` in colexicographical or lexicographical order
+/// Batch-ranks a 2D `(m, k)` array of multisets in colexicographical or lexicographical order
 /// via the shift bijection `c_i = m_i + i`.
-pub fn multiset_rank_into(
-    multisets: &[i64],
-    m_count: usize,
+pub fn multiset_rank(
+    multisets: ArrayView2<'_, i64>,
     n: usize,
-    k: usize,
     is_lex: bool,
     is_sorted: bool,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if multisets.len() != m_count * k || out.len() != m_count {
-        return Err(CombinError::InvalidArgument(
-            "input/output dimensions do not match (m_count, k)",
-        ));
-    }
+) -> Result<Array1<u64>, CombinError> {
+    let k = multisets.ncols();
     if k == 0 {
-        out.fill(0);
-        return Ok(());
+        return Ok(Array1::zeros(multisets.nrows()));
     }
+    let mut shifted = multisets.to_owned();
+    if !is_sorted {
+        for mut row in shifted.axis_iter_mut(Axis(0)) {
+            if let Some(s) = row.as_slice_mut() {
+                s.sort_unstable();
+            }
+        }
+    }
+    shifted += &Array1::from_iter(0..k as i64);
     let n_shifted = n + k - 1;
-    let total = if is_lex {
-        binom_checked(n_shifted as i64, k as i64)?
+    if is_lex {
+        comb_rank_lex(shifted.view(), n_shifted, None, true)
     } else {
-        0
-    };
-    let mut scratch = vec![0i64; k];
-    for (row, dst) in multisets.chunks_exact(k).zip(out.iter_mut()) {
-        scratch.copy_from_slice(row);
-        if !is_sorted {
-            scratch.sort_unstable();
-        }
-        for (i, item) in scratch.iter_mut().enumerate() {
-            *item += i as i64;
-        }
-        *dst = if is_lex {
-            comb_rank_lex_scalar(&scratch, n_shifted, total, true)
-        } else {
-            comb_rank_colex_scalar(&scratch, true)
-        };
+        Ok(comb_rank_colex(shifted.view(), true))
     }
-    Ok(())
 }
 
-/// Batch-unranks `ranks` into `k`-multisets in colexicographical or lexicographical order
-/// via the inverse shift bijection `m_i = c_i - i`.
-pub fn multiset_unrank_into(
-    ranks: &[u64],
+/// Batch-unranks `ranks` into an `(m, k)` 2D array of `k`-multisets in colexicographical or
+/// lexicographical order via the inverse shift bijection `m_i = c_i - i`.
+pub fn multiset_unrank(
+    ranks: ArrayView1<'_, u64>,
     n: usize,
     k: usize,
     is_lex: bool,
-    out: &mut [i64],
-) -> Result<(), CombinError> {
-    if out.len() != ranks.len() * k {
-        return Err(CombinError::InvalidArgument(
-            "out length must equal ranks.len() * k",
-        ));
-    }
+) -> Result<Array2<i64>, CombinError> {
     if k == 0 {
-        return Ok(());
+        return Ok(Array2::zeros((ranks.len(), 0)));
     }
-    let n_shifted = n + k - 1;
-    if is_lex {
-        comb_unrank_lex_into(ranks, n_shifted, k, out)?;
+    let mut out = if is_lex {
+        comb_unrank_lex(ranks, n + k - 1, k)?
     } else {
-        comb_unrank_colex_into(ranks, k, out)?;
-    }
-    for row in out.chunks_exact_mut(k) {
-        for (i, item) in row.iter_mut().enumerate() {
-            *item -= i as i64;
-        }
-    }
-    Ok(())
+        comb_unrank_colex(ranks, k)
+    };
+    out -= &Array1::from_iter(0..k as i64);
+    Ok(out)
+}
+
+/// Generates all `C(n + k - 1, k)` `k`-multisets from `{0, ..., n - 1}` in `"lex"` or `"colex"` order.
+pub fn multisets(n: usize, k: usize, is_lex: bool) -> Result<Array2<i64>, CombinError> {
+    let total = multiset_count(n, k)?;
+    let _ = usize::try_from(total)
+        .map_err(|_| CombinError::Overflow("multiset count exceeds addressable memory"))?;
+    let ranks = Array1::from_iter(0..total);
+    multiset_unrank(ranks.view(), n, k, is_lex)
 }
 
 /// Computes the lexicographical successor of a 0-based `k`-multiset from `{0, ..., n - 1}`.
@@ -583,31 +525,23 @@ pub fn multiset_lex_successor(
     n: usize,
     k: usize,
     rank: i64,
-) -> Result<(Vec<i64>, u64), CombinError> {
+) -> Result<(Array1<i64>, u64), CombinError> {
     if n == 0 {
         return Err(CombinError::InvalidArgument("n must be >= 1"));
     }
     if rank == -1 {
-        return Ok((vec![0i64; k], 0));
+        return Ok((Array1::zeros(k), 0));
     }
     if m.len() != k || !multiset_check(m, n) {
         return Err(CombinError::InvalidArgument("illegal k-multiset"));
     }
-    let mut next = m.to_vec();
+    let mut next = Array1::from_vec(m.to_vec());
     let max_val = (n - 1) as i64;
-    let mut isave = None;
-    for i in (0..k).rev() {
-        if next[i] < max_val {
-            isave = Some(i);
-            break;
-        }
-    }
-    match isave {
-        None => Ok((vec![0i64; k], 0)),
-        Some(idx) => {
-            let new_val = next[idx] + 1;
-            next[idx..k].fill(new_val);
-            Ok((next, (rank as u64) + 1))
-        }
+    if let Some(idx) = (0..k).rev().find(|&i| next[i] < max_val) {
+        let new_val = next[idx] + 1;
+        next.slice_mut(s![idx..k]).fill(new_val);
+        Ok((next, (rank as u64) + 1))
+    } else {
+        Ok((Array1::zeros(k), 0))
     }
 }

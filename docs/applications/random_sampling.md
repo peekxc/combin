@@ -1,60 +1,151 @@
-# Zero-Memory Sampling & Shuffling
+# Random Sampling
 
-When exploring a large combinatorial family $\mathcal{C}$—such as all $\binom{50}{5} = 2{,}118{,}760$ 5-combinations, $12! = 479{,}001{,}600$ permutations, or $10^8$ Cartesian grid points—materializing the elements or allocating an $O(|\mathcal{C}|)$ index array for a Fisher–Yates shuffle is often prohibitive.
+Suppose you are building a lottery simulator that needs to draw $B = 6$ distinct 5-number tickets from 50 balls. A naive yet intuitive solution is to sample $B$ distinct numbers uniformly in $[0, N)$, where $N = \binom{50}{5}$, and then _enumerate_ all _$5$-combinations_ (via [itertools.combinations](https://docs.python.org/3/library/itertools.html#itertools.combinations)), yielding each ticket whose index lies in the sampled set:
 
-Because `combin` equips every enumerated set with an $O(1)$-space unranking bijection $\operatorname{unrank} : \{0, 1, \dots, N - 1\} \to \mathcal{C}$, sampling or shuffling $\mathcal{C}$ reduces to generating integer ranks in $[0, N)$ and unranking on demand:
-
-1. **Full-Period Pseudorandom Streaming ([`lcg_sequence`][combin.hashing.lcg_sequence])**: Generate a Hull–Dobell Linear Congruential cycle on $\mathbb{Z}/N\mathbb{Z}$ to visit every object in $\mathcal{C}$ in a scrambled, non-repeating order without replacement.
-2. **Power-of-Two Bijective Scrambling ([`int_hash`][combin.hashing.int_hash] + Cycle-Walking)**: On domains of size $N \le 2^{64}$, apply an invertible bit-mixer such as `"splitmix64"` (stepping past values $\ge N$ when $N$ is not a power of two) to obtain a stateless $O(1)$-memory random access permutation $\pi(i) \in [0, N)$ inverted by [`int_unhash`][combin.hashing.int_unhash].
-
----
-
-## Streaming Combinatorial Families Without Replacement
-
-To visit a random sample of $B$ distinct $k$-combinations from an $n$-element set without replacement (or to iterate through the entire set of $N = \binom{n}{k}$ combinations in a randomized order), combine [`binom`][combin.special.binom], [`lcg_sequence`][combin.hashing.lcg_sequence], and [`rank_to_comb`][combin.combinatorial.rank_to_comb]:
-
-```python exec="on" source="above" result="console"
+```python exec="on" source="above" result="console" session="sample"
+from itertools import combinations
+import math
 import numpy as np
-from combin import binom, lcg_sequence, perm_count, perm_lex_unrank, rank_to_comb
 
-# 1. Sample 6 distinct 4-combinations from n = 30 without replacement
-n, k = 30, 4
-total_combs = int(binom(n, k))
-sampled_ranks = lcg_sequence(total_combs, count=6, x0=100, seed=42)
-sampled_combs = rank_to_comb(sampled_ranks, k=k, order="colex")
+rng = np.random.default_rng(42)
+n, k = 50, 5
+total_tickets = math.comb(n, k)
+sampled_ranks = np.sort(rng.choice(total_tickets, size=6, replace=False))
 
-print(f"Total C({n}, {k}) = {total_combs} combinations")
-print("6 collision-free LCG ranks:", sampled_ranks)
-print("Unranked 4-combinations:\n", sampled_combs)
-
-# 2. Visit all 4! = 24 permutations of {0, 1, 2, 3} in scrambled order
-n_perm = 4
-total_perms = perm_count(n_perm)
-perm_ranks = lcg_sequence(total_perms, seed=19)
-assert len(np.unique(perm_ranks)) == total_perms
-print(f"\nScrambled traversal of all {total_perms} permutations (first 5):")
-for step, r in enumerate(perm_ranks[:5]):
-    print(f"  step {step} (rank {int(r):2d}): {perm_lex_unrank(int(r), n=n_perm)}")
+all_tickets = combinations(range(n), k)
+winning_tickets = [
+    ticket for i, ticket in enumerate(all_tickets) if i in sampled_ranks
+]
+print("Winning tickets:\n", np.array(winning_tickets))
 ```
 
----
+This keeps memory small, but it still walks all $\binom{50}{5} = 2{,}118{,}760$ combinations in Python just to keep six. Because every family in `combin` provides an exact unranking bijection $\operatorname{unrank} : \{0, 1, \dots, N - 1\} \to \mathcal{C}$, we can jump straight to those same six ranks in $O(B \cdot k)$ time under `order="lex"`:
 
-## Stateless Power-of-Two Permutation with `int_hash`
+```python exec="on" source="above" result="console" session="sample"
+import timeit  # markdown-exec: hide
+from combin import comb_unrank
 
-For combinatorial families whose cardinality is a power of two ($N = 2^m$, such as [Gray Codes](../sets/graycode.md) on $m$ bits, binary [Products](../sets/product.md) $\{0, 1\}^m$, or dyadic [Morton](../specializations/pairing.md) quadtree grids $[0, 2^b)^2$), restricting a 64-bit mixer or using a 32-bit mixer on $2^{32}$ elements defines an exact bijection with random-access inversion:
-
-```python exec="on" source="above" result="console"
-import numpy as np
-from combin import int_hash, int_unhash, morton_unrank
-
-# Map indices i in [0, 2^32) bijectively via Mueller's 32-bit mixer
-# and decode as 2D Morton coordinates
-indices = np.array([0, 1, 2, 3, 4, 5], dtype=np.uint64)
-scrambled_morton = int_hash(indices, method="mueller32")
-coords_2d = morton_unrank(scrambled_morton)
-
-print("Input indices:          ", indices)
-print("Scrambled 32-bit ranks: ", scrambled_morton)
-print("Decoded 2D grid points:\n", coords_2d)
-print("Inverted back to 0..5:  ", int_unhash(scrambled_morton, method="mueller32"))
+sampled_tickets = comb_unrank(sampled_ranks, k=k, n=n, order="lex")
+assert np.array_equal(sampled_tickets, winning_tickets)  # markdown-exec: hide
+print("Tickets via comb_unrank (exact match):\n", sampled_tickets)
 ```
+
+```python exec="true" html="true" session="sample"
+from docs._viz import svg_rank_sampling
+
+print(svg_rank_sampling(n, k, sampled_ranks.astype(np.uint64), sampled_tickets))
+```
+
+To be fair, drawing $B = 6$ tickets is an illustrative toy example: for six independent combinations, calling `rng.choice(50, size=5, replace=False)` in a short loop is simpler and already fast. Where rank-space sampling genuinely pays off is when you need **large vectorized batches without replacement**, **stratified or disjoint parallel sampling with compact 64-bit IDs**, or **exact draws from constrained families** whose coordinates cannot be sampled independently.
+
+## Vectorized Without-Replacement Batches
+
+NumPy's `rng.choice(n, size=k, replace=False)` draws only one $k$-combination at a time—it cannot produce a `(B, k)` batch of distinct combinations in a single call. If you want $B = 25{,}000$ *distinct* 3-combinations from $n = 100$ ($\binom{100}{3} = 161{,}700$, roughly 15% of the entire space), direct sampling forces a Python rejection loop that hashes every sorted tuple into a `set`.
+
+In rank space, drawing $B$ unique integers in $[0, N)$ and calling [`comb_unrank`][combin.combinatorial.comb_unrank] is collision-free and executes in a single Rust pass:
+
+```python exec="on" source="tabbed-right" result="console" session="sample"
+import tracemalloc  # markdown-exec: hide
+from combin import comb_count  # markdown-exec: hide
+
+n_b, k_b, B_b = 100, 3, 25_000  # markdown-exec: hide
+N_b = comb_count(n_b, k_b)  # markdown-exec: hide
+
+
+def profile(label: str, fn) -> None:  # markdown-exec: hide
+    tracemalloc.start()  # markdown-exec: hide
+    tracemalloc.reset_peak()  # markdown-exec: hide
+    fn()  # markdown-exec: hide
+    _, peak = tracemalloc.get_traced_memory()  # markdown-exec: hide
+    tracemalloc.stop()  # markdown-exec: hide
+    kb = peak / 1024  # markdown-exec: hide
+    ms = min(timeit.repeat(fn, number=1, repeat=3)) * 1e3  # markdown-exec: hide
+    row = f"{label:<24s} | {ms:7.2f} ms | peak mem: {kb:7.1f} KB"  # markdown-exec: hide
+    print(row)  # markdown-exec: hide
+
+
+def sample_rejection() -> np.ndarray:
+    seen: set[tuple[int, int, int]] = set()
+    while len(seen) < B_b:
+        draw = rng.choice(n_b, size=k_b, replace=False)
+        draw.sort()
+        seen.add((int(draw[0]), int(draw[1]), int(draw[2])))
+    return np.array(list(seen), dtype=np.int64)
+
+
+def sample_unrank() -> np.ndarray:
+    ranks = rng.choice(N_b, size=B_b, replace=False).astype(np.uint64)
+    return comb_unrank(ranks, k=k_b, order="colex")
+
+
+hdr = f"Drawing {B_b:,} unique triples from C({n_b}, {k_b}) = {N_b:,}:\n"  # markdown-exec: hide
+print(hdr)  # markdown-exec: hide
+profile("Python rejection + set", sample_rejection)
+profile("Vectorized comb_unrank", sample_unrank)
+```
+
+## Monte Carlo Permutation Test
+
+In a two-sample [permutation test](https://en.wikipedia.org/wiki/Permutation_test), we compare an observed difference in group means against the null distribution obtained by permuting the pooled labels. For $n = 12$ observations, there are $12! = 479{,}001{,}600$ permutations—far too many to enumerate exhaustively, so we draw $B = 2{,}000$ distinct ranks and decode the entire `(2000, 12)` permutation matrix in one [`perm_unrank`][combin.permutations.perm_unrank] call:
+
+```python exec="on" source="above" result="console" session="sample"
+from combin import perm_count, perm_unrank
+
+control = np.array([4.8, 5.1, 4.9, 5.3, 4.7, 5.0])
+treatment = np.array([5.6, 5.9, 5.4, 6.1, 5.7, 5.8])
+pooled = np.concatenate([control, treatment])
+n_c, n_total = len(control), len(pooled)
+obs_diff = float(treatment.mean() - control.mean())
+
+# Sample 2,000 random permutations out of 12! = 479,001,600
+B = 2_000
+perm_ranks = rng.integers(0, perm_count(n_total), size=B, dtype=np.uint64)
+shuffled = pooled[perm_unrank(perm_ranks, n=n_total, order="lex")]
+
+null_diffs = shuffled[:, n_c:].mean(axis=1) - shuffled[:, :n_c].mean(axis=1)
+p_value = float(np.mean(np.abs(null_diffs) >= abs(obs_diff)))
+print(f"Observed diff: {obs_diff:.3f}, Monte Carlo p-value (B={B}): {p_value:.4f}")
+```
+
+## Stratified Hyperparameter Search
+
+On a multi-axis hyperparameter grid, sampling each axis independently works for a single trial—but rank-space indexing gives you **stratified coverage**, **zero-coordination parallel sharding**, and a **single 64-bit integer ID** per experiment. Splitting the rank range $[0, N)$ into $W$ disjoint intervals lets each worker sample its own stratum without duplicates or shared state, and logging only the rank `r` reproduces the exact configuration later via [`product_unrank`][combin.product.product_unrank]:
+
+```python exec="on" source="above" result="console" session="sample"
+from combin import product_count, product_unrank, subset_count, subset_unrank
+
+space = {
+    "lr": np.geomspace(1e-4, 1e-1, 100),
+    "depth": [2, 4, 6, 8, 12, 16],
+    "batch": [16, 32, 64, 128, 256],
+    "opt": ["sgd", "adam", "adamw"],
+    "drop": np.linspace(0.0, 0.5, 20),
+}
+dims = [len(v) for v in space.values()]
+total_cfgs = product_count(dims)
+
+# Partition [0, 180,000) into 4 disjoint strata and draw 1 config per stratum
+strata = np.linspace(0, total_cfgs, 5, dtype=np.uint64)
+cfg_ranks = np.array(
+    [rng.integers(int(lo), int(hi)) for lo, hi in zip(strata[:-1], strata[1:])],
+    dtype=np.uint64,
+)
+coords = product_unrank(cfg_ranks, dims=dims)
+print(f"Total grid size: {total_cfgs:,} configurations (4 disjoint strata)")
+for worker, (r, idx) in enumerate(zip(cfg_ranks, coords)):
+    cfg = {k: vals[i] for (k, vals), i in zip(space.items(), idx)}
+    print(
+        f"  worker {worker} (rank {r:>6,d}): lr={cfg['lr']:.4f}, "
+        f"depth={cfg['depth']:2d}, batch={cfg['batch']:3d}, "
+        f"opt={cfg['opt']:5s}, drop={cfg['drop']:.2f}"
+    )
+
+# The same pattern draws random feature masks from a power set
+mask_ranks = rng.integers(0, subset_count(10), size=4, dtype=np.uint64)
+print("\n4 random 10-feature masks:\n", subset_unrank(mask_ranks, n=10, order="gray"))
+```
+
+!!! tip "Constrained families without independent-coordinate samplers"
+    Unlike combinations or products, families with global structural invariants—such as restricted integer [Partitions](../sets/partitions.md), [Balanced Sequences](../sets/balseq.md), or labeled [Trees](../specializations/trees.md)—cannot be sampled coordinate-by-coordinate, and naive rejection sampling fails exponentially often. The exact same two-line pattern (`rng.integers(0, *_count(...))` followed by `*_unrank(...)`) produces exact, rejection-free uniform samples for every family in `combin`.
+
+For deterministic full-period shuffling of all $N$ ranks without storing a permutation table (using Hull–Dobell linear congruential cycles or invertible integer bit-mixers), see the companion `combin-hash` crate.

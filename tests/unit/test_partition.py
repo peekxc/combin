@@ -1,12 +1,14 @@
 import numpy as np
 
 from combin.partition import (
+    npart_check,
     npart_count,
-    npart_rsf_check,
-    npart_rsf_lex_rank,
-    npart_rsf_lex_successor,
-    npart_rsf_lex_unrank,
+    npart_enum,
+    npart_rank,
+    npart_successor,
     npart_table,
+    npart_unrank,
+    nparts,
 )
 
 
@@ -39,10 +41,11 @@ def test_npart_monotone():
     assert np.all(T[1:, :] >= 0)
 
 
-def test_rsf_unrank_and_rank_properties():
+def test_rsf_unrank_rank_enum_and_successor():
     n, k = 8, 3
     total = npart_count(n, k)
-    parts = np.vstack([npart_rsf_lex_unrank(r, n, k) for r in range(total)])
+    parts = nparts(n, k)
+    assert np.array_equal(np.vstack(list(npart_enum(n, k))), parts)
     assert np.all(parts.sum(axis=1) == n)
     assert np.all(np.diff(parts, axis=1) >= 0)
     assert np.unique(parts, axis=0).shape[0] == parts.shape[0]
@@ -50,12 +53,12 @@ def test_rsf_unrank_and_rank_properties():
     a = np.zeros(k, dtype=np.int64)
     rank = -1
     for r in range(total):
-        a, rank = npart_rsf_lex_successor(a, n, k, rank)
+        a, rank = npart_successor(a, n, k, rank)
         assert rank == r
-        assert npart_rsf_check(a, n, k)
+        assert npart_check(a, n, k)
         assert np.array_equal(a, parts[r])
-        assert npart_rsf_lex_rank(a, n, k) == r
+        assert npart_rank(a, n, k) == r
     ranks_1d = np.arange(total, dtype=np.uint64)
-    assert np.array_equal(npart_rsf_lex_unrank(ranks_1d, n, k), parts)
-    assert np.array_equal(npart_rsf_lex_rank(parts, n, k), ranks_1d)
-    assert npart_rsf_lex_unrank([0], n, k).shape == (1, k)
+    assert np.array_equal(npart_unrank(ranks_1d, n, k), parts)
+    assert np.array_equal(npart_rank(parts, n, k), ranks_1d)
+    assert npart_unrank([0], n, k).shape == (1, k)

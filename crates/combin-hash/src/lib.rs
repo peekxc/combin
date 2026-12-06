@@ -2,7 +2,8 @@
 //! Generators (LCGs), universal hashing, and order-preserving Minimal Perfect Hash
 //! Functions (MPHFs) via hypergraph peeling (CHM92 / MWHC96).
 
-use crate::error::CombinError;
+use combin_core::CombinError;
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 /// The Mersenne prime `2^61 - 1`, useful for fast 64-bit Carter-Wegman universal hashing.
 pub const MERSENNE_61: u64 = (1u64 << 61) - 1;
@@ -17,8 +18,7 @@ const fn mod_pow_u64(base: u64, mut exp: u64, modulus: u64) -> u64 {
         return 0;
     }
     let m = modulus as u128;
-    let mut result = 1u128;
-    let mut b = (base as u128) % m;
+    let (mut result, mut b) = (1u128, (base as u128) % m);
     while exp > 0 {
         if (exp & 1) == 1 {
             result = (result * b) % m;
@@ -38,7 +38,7 @@ pub fn is_prime_scalar(n: u64) -> bool {
     if n < 2 {
         return false;
     }
-    if n == 2 || n == 3 || n == 5 || n == 7 {
+    if matches!(n, 2 | 3 | 5 | 7) {
         return true;
     }
     if n.is_multiple_of(2) || n.is_multiple_of(3) || n.is_multiple_of(5) || n.is_multiple_of(7) {
@@ -47,52 +47,28 @@ pub fn is_prime_scalar(n: u64) -> bool {
     if n < 121 {
         return true;
     }
-
-    let d_unshifted = n - 1;
-    let s = d_unshifted.trailing_zeros();
-    let d = d_unshifted >> s;
-    let n128 = n as u128;
-
+    let s = (n - 1).trailing_zeros();
+    let (d, n128) = ((n - 1) >> s, n as u128);
     const BASES: [u64; 7] = [2, 325, 9375, 28178, 450775, 9780504, 1795265022];
-    for a in BASES {
+    BASES.into_iter().all(|a| {
         let a_mod = a % n;
         if a_mod == 0 {
-            continue;
+            return true;
         }
         let mut x = mod_pow_u64(a_mod, d, n);
         if x == 1 || x == n - 1 {
-            continue;
+            return true;
         }
-        let mut composite = true;
-        for _ in 1..s {
+        (1..s).any(|_| {
             x = ((x as u128 * x as u128) % n128) as u64;
-            if x == n - 1 {
-                composite = false;
-                break;
-            }
-        }
-        if composite {
-            return false;
-        }
-    }
-    true
+            x == n - 1
+        })
+    })
 }
 
-/// Evaluates `is_prime_scalar` across a slice of signed 64-bit integers (values `< 2` map to `false`).
-pub fn is_prime_into(values: &[i64], out: &mut [bool]) -> Result<(), CombinError> {
-    if values.len() != out.len() {
-        return Err(CombinError::InvalidArgument(
-            "values and out must have the same length",
-        ));
-    }
-    for (&v, dst) in values.iter().zip(out.iter_mut()) {
-        *dst = if v < 2 {
-            false
-        } else {
-            is_prime_scalar(v as u64)
-        };
-    }
-    Ok(())
+/// Evaluates `is_prime_scalar` across a 1D array view of signed 64-bit integers (values `< 2` map to `false`).
+pub fn is_prime_1d(values: ArrayView1<'_, i64>) -> Array1<bool> {
+    values.mapv(|v| v >= 2 && is_prime_scalar(v as u64))
 }
 
 /// Finds the smallest prime `p >= m`.
@@ -101,28 +77,26 @@ pub fn next_prime(m: u64) -> Result<u64, CombinError> {
         return Ok(2);
     }
     let mut candidate = if m.is_multiple_of(2) { m + 1 } else { m };
-    loop {
-        if is_prime_scalar(candidate) {
-            return Ok(candidate);
-        }
+    while !is_prime_scalar(candidate) {
         candidate = candidate
             .checked_add(2)
             .ok_or(CombinError::Overflow("next_prime overflowed u64 range"))?;
     }
+    Ok(candidate)
 }
 
 /// Generates `count` consecutive prime numbers greater than or equal to `m`.
-pub fn primes_above(m: u64, count: usize) -> Result<Vec<u64>, CombinError> {
-    let mut primes = Vec::with_capacity(count);
+pub fn primes_above(m: u64, count: usize) -> Result<Array1<u64>, CombinError> {
     let mut cur = m;
-    for _ in 0..count {
-        let p = next_prime(cur)?;
-        primes.push(p);
-        cur = p
-            .checked_add(1)
-            .ok_or(CombinError::Overflow("primes_above overflowed u64 range"))?;
-    }
-    Ok(primes)
+    (0..count)
+        .map(|_| {
+            let p = next_prime(cur)?;
+            cur = p
+                .checked_add(1)
+                .ok_or(CombinError::Overflow("primes_above overflowed u64 range"))?;
+            Ok(p)
+        })
+        .collect()
 }
 
 // ============================================================================
@@ -211,18 +185,17 @@ pub const fn wang64_mix(mut x: u64) -> u64 {
     x ^= x >> 14;
     x = x.wrapping_add(x << 2).wrapping_add(x << 4); // x * 21
     x ^= x >> 28;
-    x = x.wrapping_add(x << 31);
-    x
+    x.wrapping_add(x << 31)
 }
 
 #[inline]
 const fn inv_mod_u64(c: u64) -> u64 {
     let mut inv = c;
-    inv = inv.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(inv)));
+    let mut i = 0;
+    while i < 5 {
+        inv = inv.wrapping_mul(2u64.wrapping_sub(c.wrapping_mul(inv)));
+        i += 1;
+    }
     inv
 }
 
@@ -242,10 +215,8 @@ pub const fn wang64_unmix(mut x: u64) -> u64 {
     // Invert x ^= x >> 24
     x ^= (x >> 24) ^ (x >> 48);
     // Invert x = x * (2^21 - 1) - 1
-    x = x
-        .wrapping_add(1)
-        .wrapping_mul(inv_mod_u64((1u64 << 21) - 1));
-    x
+    x.wrapping_add(1)
+        .wrapping_mul(inv_mod_u64((1u64 << 21) - 1))
 }
 
 /// Forward 64-bit Knuth Fibonacci multiplicative mixer (`x * 0x9e3779b97f4a7c15 mod 2^64`).
@@ -262,8 +233,7 @@ pub const fn knuth64_unmix(x: u64) -> u64 {
 
 /// Forward 32-bit Mueller integer mixer (`0x45d9f3b`, bijective on `0..2^32`).
 #[inline]
-pub const fn mueller32_mix(x: u32) -> u32 {
-    let mut v = x;
+pub const fn mueller32_mix(mut v: u32) -> u32 {
     v = ((v >> 16) ^ v).wrapping_mul(0x045d_9f3b);
     v = ((v >> 16) ^ v).wrapping_mul(0x045d_9f3b);
     (v >> 16) ^ v
@@ -271,8 +241,7 @@ pub const fn mueller32_mix(x: u32) -> u32 {
 
 /// Exact inverse of `mueller32_mix`.
 #[inline]
-pub const fn mueller32_unmix(x: u32) -> u32 {
-    let mut v = x;
+pub const fn mueller32_unmix(mut v: u32) -> u32 {
     v = ((v >> 16) ^ v).wrapping_mul(0x119d_e1f3);
     v = ((v >> 16) ^ v).wrapping_mul(0x119d_e1f3);
     (v >> 16) ^ v
@@ -280,31 +249,29 @@ pub const fn mueller32_unmix(x: u32) -> u32 {
 
 /// Forward Thomas Wang 32-bit multiplicative mixer (bijective on `0..2^32`).
 #[inline]
-pub const fn wang32_mix(x: u32) -> u32 {
-    let mut v = x;
+pub const fn wang32_mix(mut v: u32) -> u32 {
     v = (!v).wrapping_add(v << 15); // (v << 15) - v - 1 = v * 32767 - 1
     v ^= v >> 12;
     v = v.wrapping_add(v << 2); // v * 5
     v ^= v >> 4;
     v = v.wrapping_mul(2057); // v + (v << 3) + (v << 11)
-    v ^= v >> 16;
-    v
+    v ^ (v >> 16)
 }
 
 #[inline]
 const fn inv_mod_u32(c: u32) -> u32 {
     let mut inv = c;
-    inv = inv.wrapping_mul(2u32.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u32.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u32.wrapping_sub(c.wrapping_mul(inv)));
-    inv = inv.wrapping_mul(2u32.wrapping_sub(c.wrapping_mul(inv)));
+    let mut i = 0;
+    while i < 4 {
+        inv = inv.wrapping_mul(2u32.wrapping_sub(c.wrapping_mul(inv)));
+        i += 1;
+    }
     inv
 }
 
 /// Exact inverse of `wang32_mix`.
 #[inline]
-pub const fn wang32_unmix(x: u32) -> u32 {
-    let mut v = x;
+pub const fn wang32_unmix(mut v: u32) -> u32 {
     v ^= v >> 16;
     v = v.wrapping_mul(inv_mod_u32(2057));
     v ^= v >> 4;
@@ -313,27 +280,23 @@ pub const fn wang32_unmix(x: u32) -> u32 {
     v = v.wrapping_mul(inv_mod_u32(5));
     v ^= v >> 12;
     v ^= v >> 24;
-    v = v.wrapping_add(1).wrapping_mul(inv_mod_u32(32767));
-    v
+    v.wrapping_add(1).wrapping_mul(inv_mod_u32(32767))
 }
 
 /// Forward Bob Jenkins 32-bit 6-step full-avalanche mixer (bijective on `0..2^32`).
 #[inline]
-pub const fn jenkins32_mix(x: u32) -> u32 {
-    let mut a = x;
+pub const fn jenkins32_mix(mut a: u32) -> u32 {
     a = a.wrapping_add(0x7ed5_5d16).wrapping_add(a << 12);
     a = (a ^ 0xc761_c23c) ^ (a >> 19);
     a = a.wrapping_add(0x1656_67b1).wrapping_add(a << 5);
     a = a.wrapping_add(0xd3a2_646c) ^ (a << 9);
     a = a.wrapping_add(0xfd70_46c5).wrapping_add(a << 3);
-    a = (a ^ 0xb55a_4f09) ^ (a >> 16);
-    a
+    (a ^ 0xb55a_4f09) ^ (a >> 16)
 }
 
 /// Exact inverse of `jenkins32_mix`.
 #[inline]
-pub const fn jenkins32_unmix(x: u32) -> u32 {
-    let mut a = x;
+pub const fn jenkins32_unmix(mut a: u32) -> u32 {
     // Undo step 6: a = (a ^ 0xb55a4f09) ^ (a >> 16)
     a ^= 0xb55a_4f09;
     a ^= a >> 16;
@@ -341,18 +304,18 @@ pub const fn jenkins32_unmix(x: u32) -> u32 {
     a = a.wrapping_sub(0xfd70_46c5).wrapping_mul(inv_mod_u32(9));
     // Undo step 4: y = (a + 0xd3a2646c) ^ (a << 9) via 4-step Hensel bit lifting
     let y = a;
-    a = (y ^ (a << 9)).wrapping_sub(0xd3a2_646c);
-    a = (y ^ (a << 9)).wrapping_sub(0xd3a2_646c);
-    a = (y ^ (a << 9)).wrapping_sub(0xd3a2_646c);
-    a = (y ^ (a << 9)).wrapping_sub(0xd3a2_646c);
+    let mut i = 0;
+    while i < 4 {
+        a = (y ^ (a << 9)).wrapping_sub(0xd3a2_646c);
+        i += 1;
+    }
     // Undo step 3: a = a * 33 + 0x165667b1
     a = a.wrapping_sub(0x1656_67b1).wrapping_mul(inv_mod_u32(33));
     // Undo step 2: a = (a ^ 0xc761c23c) ^ (a >> 19)
     a ^= 0xc761_c23c;
     a ^= a >> 19;
     // Undo step 1: a = a * 4097 + 0x7ed55d16
-    a = a.wrapping_sub(0x7ed5_5d16).wrapping_mul(inv_mod_u32(4097));
-    a
+    a.wrapping_sub(0x7ed5_5d16).wrapping_mul(inv_mod_u32(4097))
 }
 
 /// Evaluates the chosen forward integer mixer on a single `u64`.
@@ -383,38 +346,14 @@ pub const fn int_unhash_scalar(x: u64, method: IntHashMethod) -> u64 {
     }
 }
 
-/// Batch-evaluates `int_hash_scalar` into an output slice.
-pub fn int_hash_into(
-    values: &[u64],
-    method: IntHashMethod,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if values.len() != out.len() {
-        return Err(CombinError::InvalidArgument(
-            "values and out must have the same length",
-        ));
-    }
-    for (&v, dst) in values.iter().zip(out.iter_mut()) {
-        *dst = int_hash_scalar(v, method);
-    }
-    Ok(())
+/// Batch-evaluates `int_hash_scalar` across a 1D array view.
+pub fn int_hash_1d(values: ArrayView1<'_, u64>, method: IntHashMethod) -> Array1<u64> {
+    values.mapv(|v| int_hash_scalar(v, method))
 }
 
-/// Batch-evaluates `int_unhash_scalar` into an output slice.
-pub fn int_unhash_into(
-    values: &[u64],
-    method: IntHashMethod,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if values.len() != out.len() {
-        return Err(CombinError::InvalidArgument(
-            "values and out must have the same length",
-        ));
-    }
-    for (&v, dst) in values.iter().zip(out.iter_mut()) {
-        *dst = int_unhash_scalar(v, method);
-    }
-    Ok(())
+/// Batch-evaluates `int_unhash_scalar` across a 1D array view.
+pub fn int_unhash_1d(values: ArrayView1<'_, u64>, method: IntHashMethod) -> Array1<u64> {
+    values.mapv(|v| int_unhash_scalar(v, method))
 }
 
 // ============================================================================
@@ -461,37 +400,25 @@ impl LcgHashParams {
     #[inline]
     pub const fn eval(self, x: u64) -> u64 {
         let prod = (self.a as u128) * (x as u128) + (self.b as u128);
-        let mod_p = (prod % (self.p as u128)) as u64;
-        mod_p % self.m
+        ((prod % (self.p as u128)) as u64) % self.m
     }
 }
 
-/// Batch-evaluates a Carter-Wegman LCG universal hash `((a * x + b) mod p) mod m` over a slice.
-pub fn lcg_hash_into(
-    keys: &[u64],
-    params: LcgHashParams,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if keys.len() != out.len() {
-        return Err(CombinError::InvalidArgument(
-            "keys and out must have the same length",
-        ));
-    }
-    for (&k, dst) in keys.iter().zip(out.iter_mut()) {
-        *dst = params.eval(k);
-    }
-    Ok(())
+/// Batch-evaluates a Carter-Wegman LCG universal hash `((a * x + b) mod p) mod m` over a 1D view.
+pub fn lcg_hash_1d(keys: ArrayView1<'_, u64>, params: LcgHashParams) -> Array1<u64> {
+    keys.mapv(|k| params.eval(k))
 }
 
 /// Folds a `k`-tuple of 64-bit integers into a single 61-bit digest via SplitMix64 hashing.
 #[inline]
 pub fn hash_tuple_scalar(tuple: &[i64]) -> u64 {
-    let mut h = splitmix64_mix(tuple.len() as u64);
-    for &v in tuple {
-        let mixed = splitmix64_mix((v as u64).wrapping_add(0x9e37_79b9_7f4a_7c15));
-        h = splitmix64_mix(h ^ mixed);
-    }
-    h & MERSENNE_61
+    tuple
+        .iter()
+        .fold(splitmix64_mix(tuple.len() as u64), |h, &v| {
+            let mixed = splitmix64_mix((v as u64).wrapping_add(0x9e37_79b9_7f4a_7c15));
+            splitmix64_mix(h ^ mixed)
+        })
+        & MERSENNE_61
 }
 
 /// Folds an arbitrary byte slice (such as a UTF-8 string) into a deterministic 61-bit digest
@@ -508,34 +435,24 @@ pub const fn hash_bytes_scalar(bytes: &[u8]) -> u64 {
     splitmix64_mix(h) & MERSENNE_61
 }
 
-/// Batch-hashes `m` rows of `k`-tuples from a flat `(m * k)` buffer into `m` 64-bit digests.
-pub fn hash_tuples_into(
-    tuples_flat: &[i64],
-    m: usize,
-    k: usize,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if tuples_flat.len() != m * k || out.len() != m {
-        return Err(CombinError::InvalidArgument(
-            "tuples_flat length must equal m * k and out length must equal m",
-        ));
-    }
+/// Batch-hashes `m` rows of `k`-tuples from an `(m, k)` 2D view into `m` 64-bit digests.
+pub fn hash_tuples_2d(tuples: ArrayView2<'_, i64>) -> Array1<u64> {
+    let (m, k) = tuples.dim();
     if k == 0 {
-        out.fill(0);
-        return Ok(());
+        return Array1::zeros(m);
     }
-    for (row, dst) in tuples_flat.chunks_exact(k).zip(out.iter_mut()) {
-        *dst = hash_tuple_scalar(row);
-    }
-    Ok(())
+    Array1::from_iter(tuples.rows().into_iter().map(|row| {
+        row.iter().fold(splitmix64_mix(k as u64), |h, &v| {
+            let mixed = splitmix64_mix((v as u64).wrapping_add(0x9e37_79b9_7f4a_7c15));
+            splitmix64_mix(h ^ mixed)
+        }) & MERSENNE_61
+    }))
 }
 
 #[inline]
 const fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
-        let t = b;
-        b = a % b;
-        a = t;
+        (a, b) = (b, a % b);
     }
     a
 }
@@ -555,9 +472,7 @@ pub fn hull_dobell_params(m: u64, seed: u64) -> Result<(u64, u64), CombinError> 
     let mut base_step: u64 = 1;
     if n.is_multiple_of(2) {
         base_step = if n.is_multiple_of(4) { 4 } else { 2 };
-        while n.is_multiple_of(2) {
-            n /= 2;
-        }
+        n >>= n.trailing_zeros();
     }
     let mut d = 3u64;
     while d.saturating_mul(d) <= n {
@@ -591,25 +506,22 @@ pub fn hull_dobell_params(m: u64, seed: u64) -> Result<(u64, u64), CombinError> 
 }
 
 /// Generates `count` steps of the LCG recurrence `x_{t+1} = (a * x_t + c) mod m` starting at `x0`.
-pub fn lcg_sequence_into(
+pub fn lcg_sequence(
     m: u64,
     a: u64,
     c: u64,
     x0: u64,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
+    count: usize,
+) -> Result<Array1<u64>, CombinError> {
     if m == 0 {
         return Err(CombinError::InvalidArgument("modulus m must be >= 1"));
     }
-    let mut cur = x0 % m;
-    let a128 = a as u128;
-    let c128 = c as u128;
-    let m128 = m as u128;
-    for dst in out.iter_mut() {
-        *dst = cur;
+    let (mut cur, a128, c128, m128) = (x0 % m, a as u128, c as u128, m as u128);
+    Ok(Array1::from_iter((0..count).map(|_| {
+        let out = cur;
         cur = ((a128 * (cur as u128) + c128) % m128) as u64;
-    }
-    Ok(())
+        out
+    })))
 }
 
 // ============================================================================
@@ -633,7 +545,7 @@ pub struct Mphf {
     /// Component Carter-Wegman LCG universal hash parameters `h_0, ..., h_{r-1}`.
     pub hashes: Vec<LcgHashParams>,
     /// Vertex value lookup table `g` of length `M` with entries in `0..n_keys`.
-    pub table: Vec<u64>,
+    pub table: Array1<u64>,
     /// Number of hypergraph generation attempts taken during construction.
     pub attempts: usize,
 }
@@ -665,12 +577,10 @@ impl Mphf {
         // Verify all keys are distinct in O(n log n)
         let mut sorted = keys.to_vec();
         sorted.sort_unstable();
-        for w in sorted.windows(2) {
-            if w[0] == w[1] {
-                return Err(CombinError::InvalidArgument(
-                    "MPHF keys must be distinct (duplicate key detected)",
-                ));
-            }
+        if sorted.windows(2).any(|w| w[0] == w[1]) {
+            return Err(CombinError::InvalidArgument(
+                "MPHF keys must be distinct (duplicate key detected)",
+            ));
         }
 
         let min_gamma = if arity == 2 { 2.09 } else { 1.25 };
@@ -687,7 +597,7 @@ impl Mphf {
                 table_size: m,
                 arity,
                 hashes,
-                table: vec![0u64; m],
+                table: Array1::zeros(m),
                 attempts: 1,
             });
         }
@@ -707,7 +617,7 @@ impl Mphf {
 
         let mut degree = Vec::new();
         let mut edge_xor = Vec::new();
-        let mut edge_verts = vec![0usize; n * arity];
+        let mut edge_verts = Array2::<usize>::zeros((n, arity));
         let mut queue = Vec::with_capacity(base_m);
         let mut peel_stack: Vec<(usize, usize)> = Vec::with_capacity(n);
 
@@ -731,22 +641,20 @@ impl Mphf {
 
             let mut has_self_loop = false;
             for (i, &key) in keys.iter().enumerate() {
-                let base_idx = i * arity;
-                let v0 = hashes[0].eval(key) as usize;
-                let v1 = hashes[1].eval(key) as usize;
+                let (v0, v1) = (hashes[0].eval(key) as usize, hashes[1].eval(key) as usize);
                 if v0 == v1 {
                     has_self_loop = true;
                     break;
                 }
-                edge_verts[base_idx] = v0;
-                edge_verts[base_idx + 1] = v1;
+                edge_verts[[i, 0]] = v0;
+                edge_verts[[i, 1]] = v1;
                 if arity == 3 {
                     let v2 = hashes[2].eval(key) as usize;
                     if v2 == v0 || v2 == v1 {
                         has_self_loop = true;
                         break;
                     }
-                    edge_verts[base_idx + 2] = v2;
+                    edge_verts[[i, 2]] = v2;
                     degree[v2] += 1;
                     edge_xor[v2] ^= i;
                 }
@@ -763,11 +671,12 @@ impl Mphf {
             // Queue-based degree-1 hypergraph peeling in O(N + M) time
             queue.clear();
             peel_stack.clear();
-            for (v, &deg) in degree.iter().enumerate() {
-                if deg == 1 {
-                    queue.push(v);
-                }
-            }
+            queue.extend(
+                degree
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(v, &d)| (d == 1).then_some(v)),
+            );
 
             let mut head = 0usize;
             while head < queue.len() {
@@ -778,9 +687,7 @@ impl Mphf {
                 }
                 let e_idx = edge_xor[v];
                 peel_stack.push((e_idx, v));
-                let base_idx = e_idx * arity;
-                for offset in 0..arity {
-                    let u = edge_verts[base_idx + offset];
+                for &u in edge_verts.row(e_idx) {
                     degree[u] -= 1;
                     edge_xor[u] ^= e_idx;
                     if degree[u] == 1 {
@@ -791,19 +698,17 @@ impl Mphf {
 
             if peel_stack.len() == n {
                 // Hypergraph is acyclic! Assign vertex values in reverse peeling order.
-                let mut g = vec![0u64; m];
+                let mut g = Array1::<u64>::zeros(m);
                 let n_u64 = n as u64;
                 for &(e_idx, v) in peel_stack.iter().rev() {
-                    let base_idx = e_idx * arity;
-                    let mut sum_others = 0u64;
-                    for offset in 0..arity {
-                        let u = edge_verts[base_idx + offset];
-                        if u != v {
-                            sum_others = (sum_others + g[u]) % n_u64;
-                        }
-                    }
-                    let target = (e_idx as u64) % n_u64;
-                    g[v] = (target + n_u64 - sum_others) % n_u64;
+                    let sum_others: u64 = edge_verts
+                        .row(e_idx)
+                        .iter()
+                        .filter(|&&u| u != v)
+                        .map(|&u| g[u])
+                        .sum::<u64>()
+                        % n_u64;
+                    g[v] = ((e_idx as u64) % n_u64 + n_u64 - sum_others) % n_u64;
                 }
 
                 return Ok(Self {
@@ -829,25 +734,16 @@ impl Mphf {
         if n_u64 <= 1 {
             return 0;
         }
-        let mut sum = 0u64;
-        for h in &self.hashes {
-            let idx = h.eval(x) as usize;
-            sum += self.table[idx];
-        }
-        sum % n_u64
+        self.hashes
+            .iter()
+            .map(|h| self.table[h.eval(x) as usize])
+            .sum::<u64>()
+            % n_u64
     }
 
-    /// Batch-evaluates the MPHF across a slice of 64-bit keys into `out`.
-    pub fn eval_into(&self, keys: &[u64], out: &mut [u64]) -> Result<(), CombinError> {
-        if keys.len() != out.len() {
-            return Err(CombinError::InvalidArgument(
-                "keys and out must have the same length",
-            ));
-        }
-        for (&k, dst) in keys.iter().zip(out.iter_mut()) {
-            *dst = self.eval(k);
-        }
-        Ok(())
+    /// Batch-evaluates the MPHF across a 1D array view of 64-bit keys.
+    pub fn eval_1d(&self, keys: ArrayView1<'_, u64>) -> Array1<u64> {
+        keys.mapv(|k| self.eval(k))
     }
 
     /// Formats the closed-form algebraic lookup expression `((g[...] + g[...]) % N)`.
@@ -861,39 +757,29 @@ impl Mphf {
     }
 }
 
-/// Evaluates an order-preserving MPHF directly from borrowed slices `table` and `hashes` into `out`.
-pub fn mphf_eval_raw_into(
-    keys: &[u64],
-    table: &[u64],
+/// Evaluates an order-preserving MPHF directly from borrowed 1D array views `keys` and `table`.
+pub fn mphf_eval_raw_1d(
+    keys: ArrayView1<'_, u64>,
+    table: ArrayView1<'_, u64>,
     hashes: &[LcgHashParams],
     n_keys: usize,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if keys.len() != out.len() {
-        return Err(CombinError::InvalidArgument(
-            "keys and out must have the same length",
-        ));
-    }
+) -> Result<Array1<u64>, CombinError> {
     if n_keys == 0 || table.is_empty() {
         return Err(CombinError::InvalidArgument(
             "n_keys and table must be non-empty",
         ));
     }
     if n_keys == 1 {
-        out.fill(0);
-        return Ok(());
+        return Ok(Array1::zeros(keys.len()));
     }
-    let n_u64 = n_keys as u64;
-    let m = table.len();
-    for (&k, dst) in keys.iter().zip(out.iter_mut()) {
-        let mut sum = 0u64;
-        for h in hashes {
-            let idx = (h.eval(k) as usize) % m;
-            sum += table[idx];
-        }
-        *dst = sum % n_u64;
-    }
-    Ok(())
+    let (n_u64, m) = (n_keys as u64, table.len());
+    Ok(keys.mapv(|k| {
+        hashes
+            .iter()
+            .map(|h| table[(h.eval(k) as usize) % m])
+            .sum::<u64>()
+            % n_u64
+    }))
 }
 
 #[cfg(test)]
@@ -912,7 +798,7 @@ mod tests {
         assert!(is_prime_scalar(MERSENNE_61));
 
         let primes = primes_above(100, 5).unwrap();
-        assert_eq!(primes, vec![101, 103, 107, 109, 113]);
+        assert_eq!(primes.to_vec(), vec![101, 103, 107, 109, 113]);
     }
 
     #[test]
@@ -935,8 +821,12 @@ mod tests {
                     _ => i.wrapping_mul(0x9e37_79b9_7f4a_7c15),
                 };
                 let y = int_hash_scalar(x, method);
-                let recovered = int_unhash_scalar(y, method);
-                assert_eq!(recovered, x, "bijection failed for {:?}", method);
+                assert_eq!(
+                    int_unhash_scalar(y, method),
+                    x,
+                    "bijection failed for {:?}",
+                    method
+                );
             }
         }
     }
@@ -945,8 +835,7 @@ mod tests {
     fn test_hull_dobell_full_period() {
         for m in [1u64, 2, 7, 12, 16, 25, 60, 100] {
             let (a, c) = hull_dobell_params(m, 42).unwrap();
-            let mut seq = vec![0u64; m as usize];
-            lcg_sequence_into(m, a, c, 0, &mut seq).unwrap();
+            let mut seq = lcg_sequence(m, a, c, 0, m as usize).unwrap().to_vec();
             seq.sort_unstable();
             let expected: Vec<u64> = (0..m).collect();
             assert_eq!(seq, expected, "LCG did not achieve full period for m={}", m);

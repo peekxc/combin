@@ -1,7 +1,10 @@
 //! Validation, group inversion, counting, ranking, unranking, and successor stepping
 //! for 0-based permutations of `{0, 1, ..., n - 1}`.
 
+use ndarray::{s, Array1, Array2, ArrayView1, ArrayView2, ArrayViewMut1};
+
 use crate::error::CombinError;
+use crate::{rank_rows, unrank_rows_try};
 
 /// Precomputed exact factorials `0! ..= 20!` that fit in `u64`.
 const FACTORIALS: [u64; 21] = [
@@ -30,38 +33,7 @@ const FACTORIALS: [u64; 21] = [
 
 /// Checks whether `p` is a valid 0-based permutation of `{0, 1, ..., n - 1}` for `n >= 1`.
 pub fn perm_check(p: &[i64]) -> bool {
-    let n = p.len();
-    if n < 1 {
-        return false;
-    }
-    let n_i64 = n as i64;
-    if n <= 64 {
-        let mut mask = 0u64;
-        for &val in p {
-            if val < 0 || val >= n_i64 {
-                return false;
-            }
-            let bit = 1u64 << (val as u64);
-            if (mask & bit) != 0 {
-                return false;
-            }
-            mask |= bit;
-        }
-        true
-    } else {
-        let mut seen = vec![false; n];
-        for &val in p {
-            if val < 0 || val >= n_i64 {
-                return false;
-            }
-            let idx = val as usize;
-            if seen[idx] {
-                return false;
-            }
-            seen[idx] = true;
-        }
-        true
-    }
+    !p.is_empty() && arrangement_check(p, p.len(), p.len())
 }
 
 /// Returns the number of permutations of `n` elements (`n!`).
@@ -73,16 +45,38 @@ pub fn perm_count(n: usize) -> Result<u64, CombinError> {
 }
 
 /// Computes the group inverse of a 0-based permutation of `{0, 1, ..., n - 1}`.
-pub fn perm_inv(p: &[i64]) -> Result<Vec<i64>, CombinError> {
+pub fn perm_inv(p: &[i64]) -> Result<Array1<i64>, CombinError> {
     if !perm_check(p) {
         return Err(CombinError::InvalidArgument("illegal permutation"));
     }
-    let n = p.len();
-    let mut pinv = vec![0i64; n];
+    let mut pinv = Array1::<i64>::zeros(p.len());
     for (i, &val) in p.iter().enumerate() {
         pinv[val as usize] = i as i64;
     }
     Ok(pinv)
+}
+
+/// Computes the group inverse for each row of a 2D `(m, n)` batch of 0-based permutations.
+pub fn perm_inv_batch(perms: ArrayView2<'_, i64>) -> Result<Array2<i64>, CombinError> {
+    let (m, n) = perms.dim();
+    let mut out = Array2::<i64>::zeros((m, n));
+    for (row, mut dst) in perms.rows().into_iter().zip(out.rows_mut()) {
+        let inv = match row.as_slice() {
+            Some(s) => perm_inv(s)?,
+            None => perm_inv(&row.to_vec())?,
+        };
+        dst.assign(&inv);
+    }
+    Ok(out)
+}
+
+/// Generates all `n!` permutations of `{0, ..., n - 1}` in `"lex"` or `"gray"` order.
+pub fn perms(n: usize, is_gray: bool) -> Result<Array2<i64>, CombinError> {
+    let total = perm_count(n)?;
+    let _ = usize::try_from(total)
+        .map_err(|_| CombinError::Overflow("permutation count exceeds addressable memory"))?;
+    let ranks = Array1::from_iter(0..total);
+    perm_unrank_batch(ranks.view(), n, is_gray)
 }
 
 /// Computes the 0-based lexicographical rank of a 0-based permutation of `{0, 1, ..., n - 1}`.
@@ -91,26 +85,51 @@ pub fn perm_lex_rank(p: &[i64]) -> Result<u64, CombinError> {
         return Err(CombinError::InvalidArgument("illegal permutation"));
     }
     let n = p.len();
-    if n > 20 {
-        return Err(CombinError::Overflow("n! exceeds u64 range for n > 20"));
-    }
-    let mut a = p.to_vec();
+    let _ = perm_count(n)?;
+    let mut a = Array1::from_vec(p.to_vec());
     let mut rank = 0u64;
     for j in 0..n {
-        let digit = a[j] as u64;
-        rank += digit * FACTORIALS[n - 1 - j];
         let pivot = a[j];
-        for item in &mut a[(j + 1)..] {
-            if pivot < *item {
-                *item -= 1;
-            }
-        }
+        rank += (pivot as u64) * FACTORIALS[n - 1 - j];
+        a.slice_mut(s![(j + 1)..])
+            .mapv_inplace(|x| if pivot < x { x - 1 } else { x });
     }
     Ok(rank)
 }
 
+/// Computes the 0-based Steinhaus-Johnson-Trotter (Gray code) rank of a 0-based permutation.
+///
+/// Adjacent permutations in Trotter-Johnson order differ by a single adjacent transposition.
+pub fn perm_gray_rank(p: &[i64]) -> Result<u64, CombinError> {
+    if !perm_check(p) {
+        return Err(CombinError::InvalidArgument("illegal permutation"));
+    }
+    let n = p.len();
+    let _ = perm_count(n)?;
+    let mut r = 0u64;
+    for j in 1..=n {
+        let target = (j - 1) as i64;
+        let mut pos = 0u64;
+        for &v in p {
+            if v == target {
+                break;
+            }
+            if v < target {
+                pos += 1;
+            }
+        }
+        let rem = if r % 2 == 1 {
+            pos
+        } else {
+            (j as u64) - 1 - pos
+        };
+        r = (j as u64) * r + rem;
+    }
+    Ok(r)
+}
+
 /// Unranks a 0-based lexicographical rank into a 0-based permutation of `{0, 1, ..., n - 1}`.
-pub fn perm_lex_unrank(rank: u64, n: usize) -> Result<Vec<i64>, CombinError> {
+pub fn perm_lex_unrank(rank: u64, n: usize) -> Result<Array1<i64>, CombinError> {
     if n < 1 {
         return Err(CombinError::InvalidArgument("n must be >= 1"));
     }
@@ -119,52 +138,133 @@ pub fn perm_lex_unrank(rank: u64, n: usize) -> Result<Vec<i64>, CombinError> {
         return Err(CombinError::RankOutOfBounds { rank, total });
     }
     let mut r = rank;
-    let mut p = vec![0i64; n];
-    p[n - 1] = 0;
+    let mut p = Array1::<i64>::zeros(n);
     for j in 1..n {
-        let fj = FACTORIALS[j];
-        let fj1 = FACTORIALS[j + 1];
+        let (fj, fj1) = (FACTORIALS[j], FACTORIALS[j + 1]);
         let d = ((r % fj1) / fj) as i64;
         r -= (d as u64) * fj;
         p[n - j - 1] = d;
-        for item in &mut p[(n - j)..n] {
-            if *item >= d {
-                *item += 1;
-            }
-        }
+        p.slice_mut(s![(n - j)..n])
+            .mapv_inplace(|x| if x >= d { x + 1 } else { x });
     }
     Ok(p)
+}
+
+/// Unranks a 0-based Steinhaus-Johnson-Trotter (Gray code) rank into a 0-based permutation.
+pub fn perm_gray_unrank(rank: u64, n: usize) -> Result<Array1<i64>, CombinError> {
+    if n < 1 {
+        return Err(CombinError::InvalidArgument("n must be >= 1"));
+    }
+    let total = perm_count(n)?;
+    if rank >= total {
+        return Err(CombinError::RankOutOfBounds { rank, total });
+    }
+    let mut rems = vec![0usize; n];
+    let mut pars = vec![false; n];
+    let mut cur = rank;
+    for j in (1..=n).rev() {
+        rems[j - 1] = (cur % (j as u64)) as usize;
+        cur /= j as u64;
+        pars[j - 1] = cur % 2 == 1;
+    }
+    let mut p = Vec::with_capacity(n);
+    for j in 1..=n {
+        let pos = if pars[j - 1] {
+            rems[j - 1]
+        } else {
+            j - 1 - rems[j - 1]
+        };
+        p.insert(pos, (j - 1) as i64);
+    }
+    Ok(Array1::from_vec(p))
+}
+
+/// Batch-ranks `m` permutations in lexicographical or Steinhaus-Johnson-Trotter Gray order.
+pub fn perm_rank_batch(
+    perms: ArrayView2<'_, i64>,
+    is_gray: bool,
+) -> Result<Array1<u64>, CombinError> {
+    rank_rows(perms, |row| {
+        let buf;
+        let slice = match row.as_slice() {
+            Some(s) => s,
+            None => {
+                buf = row.to_vec();
+                &buf
+            }
+        };
+        if is_gray {
+            perm_gray_rank(slice)
+        } else {
+            perm_lex_rank(slice)
+        }
+    })
+}
+
+/// Batch-unranks `ranks` into an `(m, n)` 2D array of permutations in lex or Gray order.
+pub fn perm_unrank_batch(
+    ranks: ArrayView1<'_, u64>,
+    n: usize,
+    is_gray: bool,
+) -> Result<Array2<i64>, CombinError> {
+    unrank_rows_try(ranks, n, |r, mut row| {
+        let p = if is_gray {
+            perm_gray_unrank(r, n)?
+        } else {
+            perm_lex_unrank(r, n)?
+        };
+        row.assign(&p);
+        Ok(())
+    })
 }
 
 /// Computes the lexicographical successor of a 0-based permutation of `{0, 1, ..., n - 1}`.
 ///
 /// Passing `rank == -1` initializes to the identity permutation `[0, 1, ..., n - 1]` at rank `0`.
-pub fn perm_lex_successor(p: &[i64], rank: i64) -> Result<(Vec<i64>, u64), CombinError> {
+pub fn perm_lex_successor(p: &[i64], rank: i64) -> Result<(Array1<i64>, u64), CombinError> {
     let n = p.len();
     if n < 1 {
         return Err(CombinError::InvalidArgument("n must be >= 1"));
     }
     if rank == -1 {
-        return Ok(((0..n as i64).collect(), 0));
+        return Ok((Array1::from_iter(0..n as i64), 0));
     }
     if !perm_check(p) {
         return Err(CombinError::InvalidArgument("illegal permutation"));
     }
     let mut next = p.to_vec();
-    let mut i = n - 1;
-    while i > 0 && next[i - 1] > next[i] {
-        i -= 1;
-    }
-    if i == 0 {
-        return Ok(((0..n as i64).collect(), 0));
-    }
-    let mut j = n;
-    while next[j - 1] < next[i - 1] {
-        j -= 1;
-    }
+    let Some(i) = (1..n).rev().find(|&i| next[i - 1] < next[i]) else {
+        return Ok((Array1::from_iter(0..n as i64), 0));
+    };
+    let j = (1..=n)
+        .rev()
+        .find(|&j| next[j - 1] > next[i - 1])
+        .unwrap_or(n);
     next.swap(i - 1, j - 1);
     next[i..].reverse();
-    Ok((next, (rank as u64) + 1))
+    Ok((Array1::from_vec(next), (rank as u64) + 1))
+}
+
+/// Computes the Steinhaus-Johnson-Trotter (Gray code) successor of a 0-based permutation.
+pub fn perm_gray_successor(p: &[i64], rank: i64) -> Result<(Array1<i64>, u64), CombinError> {
+    let n = p.len();
+    if n < 1 {
+        return Err(CombinError::InvalidArgument("n must be >= 1"));
+    }
+    if rank == -1 {
+        return Ok((Array1::from_iter(0..n as i64), 0));
+    }
+    if !perm_check(p) {
+        return Err(CombinError::InvalidArgument("illegal permutation"));
+    }
+    let total = perm_count(n)?;
+    let curr_r = if rank > 0 {
+        rank as u64
+    } else {
+        perm_gray_rank(p)?
+    };
+    let next_r = if curr_r + 1 >= total { 0 } else { curr_r + 1 };
+    Ok((perm_gray_unrank(next_r, n)?, next_r))
 }
 
 // ============================================================================
@@ -177,15 +277,11 @@ pub fn arrangement_count(n: usize, k: usize) -> Result<u64, CombinError> {
     if k > n {
         return Ok(0);
     }
-    let mut acc = 1u64;
-    for i in 0..k {
-        acc = acc
-            .checked_mul((n - i) as u64)
-            .ok_or(CombinError::Overflow(
-                "arrangement count P(n, k) exceeds u64 range",
-            ))?;
-    }
-    Ok(acc)
+    (0..k).try_fold(1u64, |acc, i| {
+        acc.checked_mul((n - i) as u64).ok_or(CombinError::Overflow(
+            "arrangement count P(n, k) exceeds u64 range",
+        ))
+    })
 }
 
 /// Checks whether `a` is a valid 0-based `k`-arrangement of distinct elements from `{0, ..., n - 1}`.
@@ -194,33 +290,14 @@ pub fn arrangement_check(a: &[i64], n: usize, k: usize) -> bool {
         return false;
     }
     let n_i64 = n as i64;
-    if n <= 64 {
-        let mut mask = 0u64;
-        for &val in a {
-            if val < 0 || val >= n_i64 {
-                return false;
-            }
-            let bit = 1u64 << (val as u64);
-            if (mask & bit) != 0 {
-                return false;
-            }
-            mask |= bit;
+    let mut seen = vec![false; n];
+    for &val in a {
+        if val < 0 || val >= n_i64 || seen[val as usize] {
+            return false;
         }
-        true
-    } else {
-        let mut seen = vec![false; n];
-        for &val in a {
-            if val < 0 || val >= n_i64 {
-                return false;
-            }
-            let idx = val as usize;
-            if seen[idx] {
-                return false;
-            }
-            seen[idx] = true;
-        }
-        true
+        seen[val as usize] = true;
     }
+    true
 }
 
 /// Computes the 0-based lexicographical rank of a single `k`-arrangement from `{0, ..., n - 1}`
@@ -229,21 +306,16 @@ pub fn arrangement_rank_lex_scalar(a: &[i64], n: usize, k: usize) -> Result<u64,
     if !arrangement_check(a, n, k) {
         return Err(CombinError::InvalidArgument("illegal k-arrangement"));
     }
-    let mut buf = a.to_vec();
+    let mut buf = Array1::from_vec(a.to_vec());
     let mut rank = 0u64;
     for j in 0..k {
-        let radix = (n - j) as u64;
-        let digit = buf[j] as u64;
-        rank = rank
-            .checked_mul(radix)
-            .and_then(|r| r.checked_add(digit))
-            .ok_or(CombinError::Overflow("arrangement rank exceeds u64 range"))?;
         let pivot = buf[j];
-        for item in &mut buf[(j + 1)..k] {
-            if pivot < *item {
-                *item -= 1;
-            }
-        }
+        rank = rank
+            .checked_mul((n - j) as u64)
+            .and_then(|r| r.checked_add(pivot as u64))
+            .ok_or(CombinError::Overflow("arrangement rank exceeds u64 range"))?;
+        buf.slice_mut(s![(j + 1)..k])
+            .mapv_inplace(|x| if pivot < x { x - 1 } else { x });
     }
     Ok(rank)
 }
@@ -253,7 +325,7 @@ pub fn arrangement_unrank_lex_scalar(
     mut r: u64,
     n: usize,
     k: usize,
-    out: &mut [i64],
+    mut out: ArrayViewMut1<'_, i64>,
 ) -> Result<(), CombinError> {
     let total = arrangement_count(n, k)?;
     if r >= total {
@@ -266,59 +338,53 @@ pub fn arrangement_unrank_lex_scalar(
         r /= radix;
     }
     let mut avail: Vec<i64> = (0..n as i64).collect();
-    for (j, &d) in digits.iter().enumerate() {
-        out[j] = avail.remove(d);
+    for (slot, &d) in out.iter_mut().zip(digits.iter()) {
+        *slot = avail.remove(d);
     }
     Ok(())
 }
 
 /// Batch-ranks `m` `k`-arrangements in lexicographical order.
-pub fn arrangement_rank_lex_into(
-    arrs: &[i64],
-    m: usize,
+pub fn arrangement_rank_lex(
+    arrs: ArrayView2<'_, i64>,
     n: usize,
-    k: usize,
-    out: &mut [u64],
-) -> Result<(), CombinError> {
-    if arrs.len() != m * k || out.len() != m {
-        return Err(CombinError::InvalidArgument(
-            "arrs length must equal m * k and out length must equal m",
-        ));
-    }
+) -> Result<Array1<u64>, CombinError> {
+    let k = arrs.ncols();
     let _ = arrangement_count(n, k)?;
     if k == 0 {
-        out.fill(0);
-        return Ok(());
+        return Ok(Array1::zeros(arrs.nrows()));
     }
-    for (row, dst) in arrs.chunks_exact(k).zip(out.iter_mut()) {
-        *dst = arrangement_rank_lex_scalar(row, n, k)?;
-    }
-    Ok(())
+    rank_rows(arrs, |row| {
+        if let Some(s) = row.as_slice() {
+            arrangement_rank_lex_scalar(s, n, k)
+        } else {
+            arrangement_rank_lex_scalar(&row.to_vec(), n, k)
+        }
+    })
 }
 
-/// Batch-unranks `ranks` into `k`-arrangements of `{0, ..., n - 1}` in lexicographical order.
-pub fn arrangement_unrank_lex_into(
-    ranks: &[u64],
+/// Batch-unranks `ranks` into an `(m, k)` 2D array of `k`-arrangements of `{0, ..., n - 1}` in lexicographical order.
+pub fn arrangement_unrank_lex(
+    ranks: ArrayView1<'_, u64>,
     n: usize,
     k: usize,
-    out: &mut [i64],
-) -> Result<(), CombinError> {
-    if out.len() != ranks.len() * k {
-        return Err(CombinError::InvalidArgument(
-            "out length must equal ranks.len() * k",
-        ));
-    }
-    let total = arrangement_count(n, k)?;
+) -> Result<Array2<i64>, CombinError> {
+    let _ = arrangement_count(n, k)?;
     if k == 0 {
-        return Ok(());
+        return Ok(Array2::zeros((ranks.len(), 0)));
     }
-    for (&r, row) in ranks.iter().zip(out.chunks_exact_mut(k)) {
-        if r >= total {
-            return Err(CombinError::RankOutOfBounds { rank: r, total });
-        }
-        arrangement_unrank_lex_scalar(r, n, k, row)?;
-    }
-    Ok(())
+    unrank_rows_try(ranks, k, |r, row| {
+        arrangement_unrank_lex_scalar(r, n, k, row)
+    })
+}
+
+/// Generates all `P(n, k)` `k`-arrangements of `{0, ..., n - 1}` in lexicographical order.
+pub fn arrangements(n: usize, k: usize) -> Result<Array2<i64>, CombinError> {
+    let total = arrangement_count(n, k)?;
+    let _ = usize::try_from(total)
+        .map_err(|_| CombinError::Overflow("arrangement count exceeds addressable memory"))?;
+    let ranks = Array1::from_iter(0..total);
+    arrangement_unrank_lex(ranks.view(), n, k)
 }
 
 /// Computes the lexicographical successor of a `k`-arrangement of `{0, ..., n - 1}`.
@@ -327,12 +393,12 @@ pub fn arrangement_lex_successor(
     n: usize,
     k: usize,
     rank: i64,
-) -> Result<(Vec<i64>, u64), CombinError> {
+) -> Result<(Array1<i64>, u64), CombinError> {
     if k > n || k == 0 {
         return Err(CombinError::InvalidArgument("1 <= k <= n required"));
     }
     if rank == -1 {
-        return Ok(((0..k as i64).collect(), 0));
+        return Ok((Array1::from_iter(0..k as i64), 0));
     }
     if !arrangement_check(a, n, k) {
         return Err(CombinError::InvalidArgument("illegal k-arrangement"));
@@ -344,7 +410,7 @@ pub fn arrangement_lex_successor(
         arrangement_rank_lex_scalar(a, n, k)?
     };
     let next_r = if curr_r + 1 >= total { 0 } else { curr_r + 1 };
-    let mut next = vec![0i64; k];
-    arrangement_unrank_lex_scalar(next_r, n, k, &mut next)?;
+    let mut next = Array1::<i64>::zeros(k);
+    arrangement_unrank_lex_scalar(next_r, n, k, next.view_mut())?;
     Ok((next, next_r))
 }

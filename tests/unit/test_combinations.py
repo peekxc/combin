@@ -7,25 +7,21 @@ from combin.combinatorial import (
     Combinations,
     comb_boundary_ranks,
     comb_check,
-    comb_lex_successor,
-    comb_rank_colex,
-    comb_rank_lex,
-    comb_to_rank,
-    comb_unrank_colex,
-    comb_unrank_lex,
-    comb_unrank_lex_findn,
+    comb_count,
+    comb_enum,
+    comb_rank,
+    comb_successor,
+    comb_unrank,
     combs,
-    find_n,
-    get_max_vertex,
-    inverse_choose,
     multiset_check,
     multiset_count,
-    multiset_lex_successor,
-    multiset_to_rank,
-    rank_to_comb,
-    rank_to_multiset,
+    multiset_enum,
+    multiset_rank,
+    multiset_successor,
+    multiset_unrank,
+    multisets,
 )
-from combin.special import binom
+from combin.special import binom, find_n, get_max_vertex, inverse_choose
 
 
 def test_combs():
@@ -39,6 +35,7 @@ def test_combs():
     assert C_f.flags.f_contiguous
     assert C_f[:, 0].flags.c_contiguous
     assert np.array_equal(combs(n, k, order="F"), C_test)
+    assert comb_count(n, k) == comb(n, k)
 
 
 def test_comb_check():
@@ -48,57 +45,35 @@ def test_comb_check():
     assert not comb_check([2, 1, 3], n=5)
 
 
-def test_comb_lex_rank():
-    n, k = 10, 3
-    N = binom(n, k).item()
-    C = combs(n, k)
-    R = comb_rank_lex(C, n=n)
-    assert np.allclose(R, np.arange(N))
-    assert np.allclose(comb_unrank_lex(R, n=n, k=k), C), (
-        "unranking does not match original lexicographically ordered combinations"
-    )
-    assert comb_unrank_lex(0, n=n, k=k).shape == (k,)
-    assert comb_unrank_lex(np.array([0]), n=n, k=k).shape == (1, k)
-
-
-def test_comb_colex_rank():
-    n, k = 10, 3
-    N = binom(n, k).item()
-    C = combs(n, k)
-    R = comb_rank_colex(C)
-    assert np.allclose(np.unique(R), np.arange(N))
-    assert len(np.unique(R)) == N  # TODO: only test injectivity, not actual ranking
-    assert np.array_equal(comb_unrank_colex(R, k=k), C)
-
-
-def test_comb_unrank_lex_findn():
-    n, k = 10, 3
-    N = binom(n, k).item()
-    C = combs(n, k)
-    R = np.arange(N, dtype=np.int64)
-    assert np.array_equal(comb_unrank_lex_findn(R, n=n, k=k), C)
-
-
-def test_comb_to_rank_and_rank_to_comb():
+def test_comb_lex_colex_gray_rank_and_unrank():
     n, k = 8, 3
-    N = comb(n, k)
+    N = int(binom(n, k).item())
     C = combs(n, k)
-    for order in ("lex", "colex"):
-        R = comb_to_rank(C, n=n, order=order, is_sorted=True)
-        C_back = rank_to_comb(R, k=k, n=n, order=order)
-        assert np.array_equal(C_back, C)
+    for order in ("lex", "colex", "gray"):
+        R = comb_rank(C, n=n, order=order, is_sorted=True)
         assert len(np.unique(R)) == N
+        assert np.array_equal(comb_unrank(R, k=k, n=n, order=order), C)
+        assert comb_unrank(0, k=k, n=n, order=order).shape == (k,)
+        assert comb_unrank(np.array([0]), k=k, n=n, order=order).shape == (1, k)
+
+    # Verify revolving-door single-swap invariant for order="gray"
+    C_gray = combs(n, k, order="gray")
+    for idx in range(N - 1):
+        shared = len(set(C_gray[idx].tolist()) & set(C_gray[idx + 1].tolist()))
+        assert shared == k - 1
 
 
-def test_comb_lex_successor():
+def test_comb_successor_and_enum():
     n, k = 6, 3
-    C = combs(n, k)
-    c = np.zeros(k, dtype=np.int64)
-    rank = -1
-    for expected_rank in range(len(C)):
-        c, rank = comb_lex_successor(c, n, k, rank)
-        assert rank == expected_rank
-        assert np.array_equal(c, C[expected_rank])
+    for order in ("lex", "gray"):
+        C = combs(n, k, order=order)
+        assert np.array_equal(np.vstack(list(comb_enum(n, k, order=order))), C)
+        c = np.zeros(k, dtype=np.int64)
+        rank = -1
+        for expected_rank in range(len(C)):
+            c, rank = comb_successor(c, n, k, rank, order=order)
+            assert rank == expected_rank
+            assert np.array_equal(c, C[expected_rank])
 
 
 def test_combinations_view_and_iterator():
@@ -108,9 +83,12 @@ def test_combinations_view_and_iterator():
     assert np.array_equal(view[0], np.array([10, 20, 30]))
     assert np.array_equal(view[-1], np.array([30, 40, 50]))
     assert view[1:4].shape == (3, 3)
-    batches = list(view)
-    stacked = np.vstack(batches)
-    assert stacked.shape == (comb(5, 3), 3)
+    elements = list(view)
+    assert len(elements) == comb(5, 3)
+    assert all(el.shape == (3,) for el in elements)
+    batches = list(view.batched())
+    assert [b.shape for b in batches] == [(4, 3), (4, 3), (2, 3)]
+    assert np.array_equal(np.vstack(elements), np.vstack(batches))
 
 
 def test_inverse_choose_and_get_max_vertex():
@@ -133,11 +111,6 @@ def test_find_n():
         ## Ensure find_n(r,k) <= n for all reasonable C(n,k)
         assert np.all(n_est <= n), f"estimated n ({n_est}) > {n}"
 
-        # R_lb = binom(n_est-1, k)
-        # R_ub = binom(n_est+0, k)
-
-        # assert np.all((R_lb <= R) & (R <= R_ub))
-
 
 def test_comb_boundary_ranks():
     n, k = 7, 4
@@ -146,14 +119,14 @@ def test_comb_boundary_ranks():
     for order in ("colex", "lex"):
         faces = comb_boundary_ranks(ranks, k=k, n=n, order=order)
         assert faces.shape == (total, k)
-        simplices = rank_to_comb(ranks, k=k, n=n, order=order)
+        simplices = comb_unrank(ranks, k=k, n=n, order=order)
         for i in range(k):
             deleted = np.delete(simplices, i, axis=1)
-            expected_ranks = comb_to_rank(deleted, n=n, order=order, is_sorted=True)
+            expected_ranks = comb_rank(deleted, n=n, order=order, is_sorted=True)
             assert np.array_equal(faces[:, i], expected_ranks)
 
 
-def test_multisets_bijection_and_successor():
+def test_multisets_bijection_enum_and_successor():
     n, k = 5, 3
     total = multiset_count(n, k)
     assert total == comb(n + k - 1, k)
@@ -162,30 +135,23 @@ def test_multisets_bijection_and_successor():
     )
     ranks = np.arange(total, dtype=np.uint64)
 
-    unranked_lex = rank_to_multiset(ranks, k=k, n=n, order="lex")
+    unranked_lex = multiset_unrank(ranks, k=k, n=n, order="lex")
     assert np.array_equal(unranked_lex, truth_lex)
+    assert np.array_equal(multisets(n, k, order="lex"), truth_lex)
+    assert np.array_equal(np.vstack(list(multiset_enum(n, k, order="lex"))), truth_lex)
     assert np.array_equal(
-        multiset_to_rank(unranked_lex, n=n, order="lex", is_sorted=True), ranks
+        multiset_rank(unranked_lex, n=n, order="lex", is_sorted=True), ranks
     )
 
-    unranked_colex = rank_to_multiset(ranks, k=k, order="colex")
+    unranked_colex = multiset_unrank(ranks, k=k, order="colex")
     assert np.array_equal(
-        multiset_to_rank(unranked_colex, order="colex", is_sorted=True), ranks
+        multiset_rank(unranked_colex, order="colex", is_sorted=True), ranks
     )
 
     m = np.zeros(k, dtype=np.int64)
     r = -1
     for expected_r in range(total):
-        m, r = multiset_lex_successor(m, n, k, r)
+        m, r = multiset_successor(m, n, k, r)
         assert r == expected_r
         assert multiset_check(m, n)
         assert np.array_equal(m, truth_lex[expected_r])
-
-
-# %%
-# def test_bc_lower_bound():
-# 	n = np.arange(10)
-# 	k = 5
-# 	r = binom(n, k)
-# 	# np.array([find_n(rr, k) for rr in r]) < n
-# 	# find_k(45,2)

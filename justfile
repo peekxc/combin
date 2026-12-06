@@ -73,12 +73,19 @@ mutate:
     just probe mutmut run
     just probe mutmut results
 
-# Build the docs site statically
-docs:
+# Stage browser ES modules and WebAssembly binary into docs/assets/combin for interactive demos
+docs-wasm: js-build
+    rm -rf docs/assets/combin
+    mkdir -p docs/assets/combin/dist docs/assets/combin/wasm
+    cp packages/combin/dist/*.js docs/assets/combin/dist/
+    cp packages/combin/wasm/combin_wasm.js packages/combin/wasm/combin_wasm_bg.wasm docs/assets/combin/wasm/
+
+# Build the docs site statically (regenerating TypeDoc Markdown and WASM demo assets first)
+docs: js-docs docs-wasm
     just probe zensical build --clean
 
 # Serve the docs with live reload.
-serve:
+serve: docs-wasm
     just probe zensical serve
 
 # Build source and wheel distributions
@@ -130,13 +137,35 @@ rust-lint:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
 
-# Run pure-Rust unit and invariant tests in combin-core
+# Run pure-Rust unit and invariant tests across all workspace crates
 rust-test *args:
-    cargo test -p combin-core "$@"
+    cargo test -p combin-core -p combin-hash -p combin-conn "$@"
 
-# Run all Rust checks (fmt, clippy, and combin-core tests)
+# Run all Rust checks (fmt, clippy, wasm32 target check, and unit/invariant tests)
 rust-check: rust-lint rust-test
+    cargo check -p combin-core -p combin-wasm --target wasm32-unknown-unknown
 
 # Build and install the PyO3 extension module in-place for development
 develop *args:
     just probe maturin develop --release "$@"
+
+# Build the universal WebAssembly binary and wasm-bindgen JS/TS glue into packages/combin/wasm
+wasm-build:
+    cargo build -p combin-wasm --target wasm32-unknown-unknown --profile wasm-release
+    wasm-bindgen --target web --out-dir packages/combin/wasm target/wasm32-unknown-unknown/wasm-release/combin_wasm.wasm
+
+# Type-check and compile the universal TypeScript npm package into packages/combin/dist
+js-build: wasm-build
+    tsc -p packages/combin/tsconfig.json
+
+# Run the Node.js / WebAssembly invariant test suite
+js-test: js-build
+    node --test packages/combin/tests/*.test.mjs
+
+# Generate TypeScript/WASM Markdown API reference snippets via TypeDoc
+js-docs: wasm-build
+    packages/combin/node_modules/.bin/typedoc --options packages/combin/typedoc.json
+    node packages/combin/scripts/postprocess-docs.mjs
+
+# Run all WebAssembly and TypeScript build, typecheck, docs, and test gates
+wasm-check: js-test js-docs

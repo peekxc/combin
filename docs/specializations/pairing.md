@@ -6,26 +6,61 @@ $$
 \pi : \mathbb{N}^2 \leftrightarrow \mathbb{N}, \qquad (x, y) \mapsto r = \pi(x, y).
 $$
 
-`combin.pairing` provides four $\mathbb{N}^2 \leftrightarrow \mathbb{N}$ bijections—**Cantor's diagonal pairing**, **Szudzik's square-shell pairing**, the **Rosenberg–Strong continuous shell pairing**, and **2D Morton codes ([Z-order space-filling curves](https://en.wikipedia.org/wiki/Z-order_curve))**—under a unified ranking and unranking interface (`pair_to_rank`, `rank_to_pair`, `pair_successor`, and `pair_check`).
+`combin.pairing` provides four $\mathbb{N}^2 \leftrightarrow \mathbb{N}$ bijections under a unified interface: **Cantor's diagonal pairing**[^1], **Szudzik's square-shell pairing**[^2], the **Rosenberg–Strong continuous shell pairing**[^3], and **2D Morton codes ([Z-order space-filling curves](https://en.wikipedia.org/wiki/Z-order_curve))**[^4].
 
-```python exec="on" source="above" result="console"
-import numpy as np
-from combin import pair_to_rank, rank_to_pair
+=== "Cantor"
 
-# Unrank the first 8 natural numbers under all four 2D pairing curves
-ranks = np.arange(8, dtype=np.uint64)
-for method in ("cantor", "szudzik", "rosenberg_strong", "morton"):
-    coords = rank_to_pair(ranks, method=method)
-    pairs_str = " -> ".join(f"({x},{y})" for x, y in coords)
-    print(f"{method:16s}: {pairs_str}")
-    assert np.array_equal(pair_to_rank(coords, method=method), ranks)
-```
+    ```python exec="on" source="above" result="console"
+    import numpy as np
+    from combin import pair_rank, pair_unrank
 
-Unlike finite enumerated sets, pairing functions act over the countably infinite lattice $\mathbb{N}^2$ without requiring an upfront upper bound $n$. They are foundational in set theory (proving $\lvert \mathbb{N}^2 \rvert = \lvert \mathbb{N} \rvert$ via diagonalization)[^1] and widely used in scientific computing for dynamically growing 2D spatial hash grids, sparse matrix coordinate keys, and cache-oblivious [quadtree](https://en.wikipedia.org/wiki/Quadtree) indexing[^4].
+    ranks = np.arange(8, dtype=np.uint64)
+    coords = pair_unrank(ranks, method="cantor")
+    print("Pairs:", " -> ".join(f"({x},{y})" for x, y in coords))
+    print("Recovered ranks:", pair_rank(coords, method="cantor"))
+    ```
+
+=== "Szudzik"
+
+    ```python exec="on" source="above" result="console"
+    import numpy as np
+    from combin import pair_rank, pair_unrank
+
+    ranks = np.arange(8, dtype=np.uint64)
+    coords = pair_unrank(ranks, method="szudzik")
+    print("Pairs:", " -> ".join(f"({x},{y})" for x, y in coords))
+    print("Recovered ranks:", pair_rank(coords, method="szudzik"))
+    ```
+
+=== "Rosenberg–Strong"
+
+    ```python exec="on" source="above" result="console"
+    import numpy as np
+    from combin import pair_rank, pair_unrank
+
+    ranks = np.arange(8, dtype=np.uint64)
+    coords = pair_unrank(ranks, method="rosenberg_strong")
+    print("Pairs:", " -> ".join(f"({x},{y})" for x, y in coords))
+    print("Recovered ranks:", pair_rank(coords, method="rosenberg_strong"))
+    ```
+
+=== "Morton"
+
+    ```python exec="on" source="above" result="console"
+    import numpy as np
+    from combin import pair_rank, pair_unrank
+
+    ranks = np.arange(8, dtype=np.uint64)
+    coords = pair_unrank(ranks, method="morton")
+    print("Pairs:", " -> ".join(f"({x},{y})" for x, y in coords))
+    print("Recovered ranks:", pair_rank(coords, method="morton"))
+    ```
+
+Unlike finite indexed families, pairing functions act over the countably infinite lattice $\mathbb{N}^2$ without requiring an upfront upper bound $n$. They are foundational in set theory (proving $\lvert \mathbb{N}^2 \rvert = \lvert \mathbb{N} \rvert$ via diagonalization)[^1] and widely used in scientific computing for dynamically growing 2D spatial hash grids, sparse matrix coordinate keys, and cache-oblivious [quadtree](https://en.wikipedia.org/wiki/Quadtree) indexing[^4].
 
 ## Pairing Bijections and Space-Filling Rules
 
-Decomposing $\mathbb{N}^2$ into $\ell_1$ diagonal shells $s = x + y$, $\ell_\infty$ square shells $m = \max(x, y)$, or interleaved binary quadtree cells extends the [enumerated set abstraction](../index.md#enumerated-set-abstraction) to countably infinite 2D grids:
+Decomposing $\mathbb{N}^2$ into $\ell_1$ diagonal shells $s = x + y$, $\ell_\infty$ square shells $m = \max(x, y)$, or interleaved binary quadtree cells extends the [indexed family abstraction](../index.md#indexed-family-abstraction) to countably infinite 2D grids:
 
 $$
 \begin{aligned}
@@ -36,32 +71,69 @@ $$
 \end{aligned}
 $$
 
-Cantor's pairing ([`cantor_rank`][combin.pairing.cantor_rank], [`cantor_unrank`][combin.pairing.cantor_unrank]) sweeps across triangular shells $\frac{(x+y)(x+y+1)}{2} = \binom{x+y+1}{2}$, connecting directly to 2-combinations in [Combinations](../sets/combinations.md). Szudzik's pairing ([`szudzik_rank`][combin.pairing.szudzik_rank], [`szudzik_unrank`][combin.pairing.szudzik_unrank])[^2] and the Rosenberg–Strong pairing ([`rosenberg_strong_rank`][combin.pairing.rosenberg_strong_rank], [`rosenberg_strong_unrank`][combin.pairing.rosenberg_strong_unrank])[^3] expand by square shells $m = \max(x, y)$ so that any $M \times M$ bounding box $[0, M)^2$ maps bijectively onto $[0, M^2)$ with 100% packing efficiency. Morton codes ([`morton_rank`][combin.pairing.morton_rank], [`morton_unrank`][combin.pairing.morton_unrank])[^4] interleave the 32 bits of $x$ (even bits) and $y$ (odd bits) via 64-bit magic-mask dilation (`0x5555555555555555`) to preserve 2D quadtree locality.
+| Name | Operation | Function |
+| :--- | :--- | :--- |
+| **Enumerate** | $\mathbb{N}^2 \mapsto ((x_0, y_0), (x_1, y_1), \dots)$ | [`pair_enum`][combin.pairing.pair_enum] |
+| **Rank** | $\mathbb{N}^2 \to \mathbb{N}$ | [`pair_rank`][combin.pairing.pair_rank], [`cantor_rank`][combin.pairing.cantor_rank], [`szudzik_rank`][combin.pairing.szudzik_rank], [`rosenberg_strong_rank`][combin.pairing.rosenberg_strong_rank], [`morton_rank`][combin.pairing.morton_rank] |
+| **Unrank** | $\mathbb{N} \to \mathbb{N}^2$ | [`pair_unrank`][combin.pairing.pair_unrank], [`cantor_unrank`][combin.pairing.cantor_unrank], [`szudzik_unrank`][combin.pairing.szudzik_unrank], [`rosenberg_strong_unrank`][combin.pairing.rosenberg_strong_unrank], [`morton_unrank`][combin.pairing.morton_unrank] |
+| **Successor** | $((x, y), r) \mapsto (\operatorname{next}(x, y), r + 1)$ | [`pair_successor`][combin.pairing.pair_successor] |
+| **Validate** | $(x, y) \mapsto [(x, y) \in \mathbb{N}^2]$ | [`pair_check`][combin.pairing.pair_check] |
 
 ??? info "Exact 128-bit integer square roots (`u128::isqrt`)"
     Inverting Cantor, Szudzik, and Rosenberg–Strong ranks requires evaluating $\lfloor\sqrt{8r + 1}\rfloor$ or $\lfloor\sqrt{r}\rfloor$. Standard 64-bit IEEE-754 `float64` square roots have only 53 bits of significand precision and produce off-by-one errors for ranks $r > 2^{52}$. `combin-core` evaluates all pairing inverses using Rust's exact 128-bit integer square root (`u128::isqrt`), guaranteeing exact round-trip bijectivity across the entire 64-bit rank domain $0 \le r \le 2^{64} - 1$.
 
 ## Comparing Shell Packing and Z-Order Quadtrees
 
-On a $4 \times 4$ grid $[0, 4)^2$, Szudzik, Rosenberg–Strong, and Morton codes all map the 16 grid cells bijectively onto ranks $\{0, 1, \dots, 15\}$, whereas Cantor's diagonal traversal reaches rank $24$ at $(3, 3)$ because its triangular shells extend out to $(6, 0)$ and $(0, 6)$:
+On a $6 \times 6$ lattice $[0, 6)^2$, Szudzik and Rosenberg–Strong pack all 36 cells contiguously onto $\{0, 1, \dots, 35\}$. Morton packs power-of-two quadtree blocks such as $[0, 4)^2$ onto $\{0, \dots, 15\}$, while Cantor fills the triangular prefix $x + y < 6$ onto $\{0, \dots, 20\}$ with its outer diagonals extending past the grid boundary:
 
-```python exec="on" source="above" result="console"
-import numpy as np
-from combin import cantor_rank, morton_rank, rosenberg_strong_rank, szudzik_rank
+=== "Cantor"
 
-# Build the (16, 2) coordinate grid for (x, y) in {0, 1, 2, 3}^2
-Y, X = np.meshgrid(np.arange(4), np.arange(4), indexing="ij")
-pairs = np.column_stack([X.ravel(), Y.ravel()])
+    ```python exec="true" html="true" source="above"
+    import numpy as np
+    from combin import cantor_rank
+    from docs._viz import svg_pairing_grid  # markdown-exec: hide
 
-for name, fn in [
-    ("Cantor (triangular)", cantor_rank),
-    ("Szudzik (square shell)", szudzik_rank),
-    ("Rosenberg-Strong (L-shell)", rosenberg_strong_rank),
-    ("Morton (2D Z-order)", morton_rank),
-]:
-    grid = fn(pairs).reshape(4, 4)
-    print(f"{name} 4x4 rank table (rows=y, cols=x):\n{grid}\n")
-```
+    Y, X = np.meshgrid(np.arange(6), np.arange(6), indexing="ij")
+    grid = cantor_rank(np.column_stack([X.ravel(), Y.ravel()])).reshape(6, 6)
+    print(svg_pairing_grid("cantor", grid))  # markdown-exec: hide
+    ```
+
+=== "Szudzik"
+
+    ```python exec="true" html="true" source="above"
+    import numpy as np
+    from combin import szudzik_rank
+    from docs._viz import svg_pairing_grid  # markdown-exec: hide
+
+    Y, X = np.meshgrid(np.arange(6), np.arange(6), indexing="ij")
+    grid = szudzik_rank(np.column_stack([X.ravel(), Y.ravel()])).reshape(6, 6)
+    print(svg_pairing_grid("szudzik", grid))  # markdown-exec: hide
+    ```
+
+=== "Rosenberg–Strong"
+
+    ```python exec="true" html="true" source="above"
+    import numpy as np
+    from combin import rosenberg_strong_rank
+    from docs._viz import svg_pairing_grid  # markdown-exec: hide
+
+    Y, X = np.meshgrid(np.arange(6), np.arange(6), indexing="ij")
+    pairs = np.column_stack([X.ravel(), Y.ravel()])
+    grid = rosenberg_strong_rank(pairs).reshape(6, 6)
+    print(svg_pairing_grid("rosenberg_strong", grid))  # markdown-exec: hide
+    ```
+
+=== "Morton"
+
+    ```python exec="true" html="true" source="above"
+    import numpy as np
+    from combin import morton_rank
+    from docs._viz import svg_pairing_grid  # markdown-exec: hide
+
+    Y, X = np.meshgrid(np.arange(6), np.arange(6), indexing="ij")
+    grid = morton_rank(np.column_stack([X.ravel(), Y.ravel()])).reshape(6, 6)
+    print(svg_pairing_grid("morton", grid))  # markdown-exec: hide
+    ```
 
 [^1]: Georg Cantor, "Ein Beitrag zur Mannigfaltigkeitslehre," *Journal für die reine und angewandte Mathematik* 84: 242–258, 1878.
 [^2]: Matthew Szudzik, "An Elegant Pairing Function," Wolfram Science Conference, NKS 2006.

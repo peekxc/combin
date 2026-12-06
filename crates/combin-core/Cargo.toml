@@ -8,5 +8,6 @@ repository.workspace = true
 description = "Core combinatorial enumeration, ranking, unranking, and validation kernels."
 
 [dependencies]
+ndarray = "0.16"
 num-integer = "0.1"
 num-traits = "0.2"

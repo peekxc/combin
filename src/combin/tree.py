@@ -1,10 +1,18 @@
-"""Contains functions for enumerating, ranking, unranking, and checking 0-based labeled trees and Prüfer sequences."""
+"""Contains functions for counting, enumerating, ranking, unranking, and checking 0-based labeled trees and Prüfer sequences."""
+
+from collections.abc import Iterator
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from . import _core
-from .utility import rank_1d_or_2d, unrank_scalar_or_1d
+from .utility import (
+    _IndexedArrayView,
+    ensure,
+    enum_ranks,
+    rank_1d_or_2d,
+    unrank_scalar_or_1d,
+)
 
 
 def pruefer_check(p: ArrayLike) -> bool:
@@ -22,7 +30,7 @@ def pruefer_check(p: ArrayLike) -> bool:
     return _core.pruefer_check(arr.tolist())
 
 
-def pruefer_enum(n: int) -> int:
+def pruefer_count(n: int) -> int:
     r"""Return the number of labeled trees on `n` nodes via Prüfer sequences.
 
     This function evaluates $n^{n-2}$ for $n \ge 3$ (`1` for $n = 2$, `0` for $n < 2$).
@@ -33,7 +41,7 @@ def pruefer_enum(n: int) -> int:
     Returns:
         Integer count of Prüfer sequences (`n^(n-2)` for `n >= 3`).
     """
-    return int(_core.pruefer_enum(int(n)))
+    return _core.pruefer_count(n)
 
 
 def pruefer_rank(p: ArrayLike) -> int | NDArray[np.uint64]:
@@ -47,7 +55,7 @@ def pruefer_rank(p: ArrayLike) -> int | NDArray[np.uint64]:
     Returns:
         Integer rank in `[0, n**(n-2))` for a 1D sequence, or a 1D `uint64` array for a 2D batch.
     """
-    return rank_1d_or_2d(p, _core.pruefer_rank)
+    return rank_1d_or_2d(p, _core.pruefer_rank_batch)
 
 
 def pruefer_to_tree(p: ArrayLike) -> NDArray[np.int64]:
@@ -82,7 +90,7 @@ def tree_to_pruefer(t: ArrayLike) -> NDArray[np.int64]:
     return _core.tree_to_pruefer(arr)
 
 
-def pruefer_successor(p: ArrayLike, rank: int) -> tuple[NDArray[np.int64], int]:
+def pruefer_successor(p: ArrayLike, rank: int = 0) -> tuple[NDArray[np.int64], int]:
     """Return the next 0-based Prüfer sequence in lexicographic order and its rank.
 
     This function increments the base-`n` Prüfer sequence, or initializes `p` to all zeros at
@@ -96,8 +104,7 @@ def pruefer_successor(p: ArrayLike, rank: int) -> tuple[NDArray[np.int64], int]:
         Tuple of `(next Prüfer sequence array, next rank)`.
     """
     arr = np.asarray(p, dtype=np.int64).ravel()
-    next_arr, next_rank = _core.pruefer_successor(arr.tolist(), int(rank))
-    return next_arr, int(next_rank)
+    return _core.pruefer_successor(arr.tolist(), rank)
 
 
 def pruefer_unrank(rank: ArrayLike, n: int) -> NDArray[np.int64] | None:
@@ -112,15 +119,45 @@ def pruefer_unrank(rank: ArrayLike, n: int) -> NDArray[np.int64] | None:
     Returns:
         Array of shape `(n - 2,)` for a scalar rank or `(m, n - 2)` for `m` ranks, or `None` if `n < 3`.
     """
-    n_val = int(n)
-    if n_val < 3:
+    if n < 3:
         return None
 
-    def _scalar(r: int) -> NDArray[np.int64]:
-        out = _core.pruefer_unrank(r, n_val)
+    def _batch(r: NDArray[np.uint64]) -> NDArray[np.int64]:
+        out = _core.pruefer_unrank_batch(r, n)
+        return np.empty((0, n - 2), dtype=np.int64) if out is None else out
+
+    return unrank_scalar_or_1d(rank, _batch)
+
+
+def pruefers(n: int) -> NDArray[np.int64]:
+    """Generate all `n^(n - 2)` 0-based Prüfer sequences on `n` vertices as a 2D array.
+
+    Args:
+        n: Number of vertices (`n >= 3`).
+
+    Returns:
+        Array of shape `(n^(n - 2), n - 2)` in lexicographical order.
+    """
+    return _core.pruefers(n)
+
+
+def pruefer_enum(n: int) -> Iterator[NDArray[np.int64]]:
+    """Enumerate all `n^(n - 2)` Prüfer sequences on `n` vertices lazily as a generator.
+
+    Args:
+        n: Number of vertices (`n >= 3`).
+
+    Yields:
+        1D `int64` arrays of shape `(n - 2,)`.
+    """
+    if n < 3:
+        return iter(())
+
+    def _unrank(r: int) -> NDArray[np.int64]:
+        out = pruefer_unrank(r, n=n)
         return np.empty(0, dtype=np.int64) if out is None else out
 
-    return unrank_scalar_or_1d(rank, n_val - 2, _scalar)
+    return enum_ranks(pruefer_count(n), _unrank)
 
 
 def tree_check(t: ArrayLike) -> bool:
@@ -141,7 +178,7 @@ def tree_check(t: ArrayLike) -> bool:
     return _core.tree_check(arr.ravel().tolist(), int(arr.shape[0]))
 
 
-def tree_enum(n: int) -> int:
+def tree_count(n: int) -> int:
     r"""Return the number of labeled trees on `n` nodes.
 
     This function evaluates Cayley's formula $n^{n-2}$ for $n \ge 3$ (`1` for $n \in \{1, 2\}$, `0` for $n < 1$).
@@ -152,4 +189,47 @@ def tree_enum(n: int) -> int:
     Returns:
         Integer count.
     """
-    return int(_core.tree_enum(int(n)))
+    return _core.tree_count(n)
+
+
+class PrueferSequences(_IndexedArrayView):
+    """Lazy indexed view over 0-based Prüfer sequences on `n` labeled vertices.
+
+    This class represents all $n^{n - 2}$ Prüfer codes of length `n - 2` in lexicographical order,
+    implementing [IndexedFamily][combin.utility.IndexedFamily], with `tree(rank)` decoding any
+    rank directly into its `(n - 1, 2)` edge array.
+
+    Args:
+        n: Number of labeled vertices (`n >= 3`).
+        batch_size: Default number of sequences yielded per chunk in `.batched()`.
+    """
+
+    def __init__(self, n: int, batch_size: int = 1024):
+        ensure(n >= 3, "PrueferSequences requires n >= 3 vertices")
+        self.n = n
+        self._init_view(
+            total=pruefer_count(n),
+            width=n - 2,
+            batch_size=batch_size,
+            is_index_space=True,
+        )
+
+    def __repr__(self) -> str:
+        return f"PrueferSequences(n={self.n})"
+
+    def _all_indices(self) -> NDArray[np.int64]:
+        return pruefers(self.n)
+
+    def _unrank_indices(self, ranks: NDArray[np.uint64]) -> NDArray[np.int64]:
+        out = pruefer_unrank(ranks, n=self.n)
+        return np.empty((0, self._width), dtype=np.int64) if out is None else out
+
+    def _rank_indices(self, idx_2d: NDArray[np.int64]) -> NDArray[np.uint64]:
+        return np.atleast_1d(np.asarray(pruefer_rank(idx_2d), dtype=np.uint64))
+
+    def _check_indices(self, idx_2d: NDArray[np.int64]) -> bool:
+        return bool(np.all(idx_2d >= 0) and np.all(idx_2d < self.n))
+
+    def tree(self, rank: int) -> NDArray[np.int64]:
+        """Decode the Prüfer sequence at `rank` into an `(n - 1, 2)` tree edge array."""
+        return pruefer_to_tree(self[rank])

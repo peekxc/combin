@@ -1,7 +1,7 @@
 [project]
 site_name = "combin"
 site_author = "Matt Piekenbrock"
-site_description = "Fast, vectorized combinatorial number systems and enumerated sets backed by Rust."
+site_description = "Fast, vectorized combinatorial number systems and indexed families backed by Rust."
 copyright = "Copyright &copy; 2026 Matt Piekenbrock"
 extra_css = [
 	"stylesheets/styles.css",
@@ -19,10 +19,10 @@ nav = [
 	{"Indexed Families" = [
 		{"Products" = "sets/product.md"},
 		{"Combinations" = "sets/combinations.md"},
+		{"Subsets" = "sets/subsets.md"},
 		{"Permutations" = "sets/permutations.md"},
 		{"Partitions" = "sets/partitions.md"},
 		{"Balanced Sequences" = "sets/balseq.md"},
-		{"Gray Codes" = "sets/graycode.md"},
 		{"Compositions" = "sets/compositions.md"}
 	]},
 	{"Specializations" = [
@@ -33,31 +33,25 @@ nav = [
 		{"Pairing" = "specializations/pairing.md"},
 		{"Binomial" = "specializations/special.md"}
 	]},
-	{"Hashing" = [
-		{"Integer Mixers" = "hashing/mixers.md"},
-		{"Universal Hashing & LCGs" = "hashing/lcg.md"},
-		{"Primality & Prime Fields" = "hashing/primality.md"},
-		{"Minimal Perfect Hashing" = "hashing/mphf.md"}
-	]},
 	{"Applications" = [
-		{"Vectorizing Nested Loops" = "applications/vectorized_loops.md"},
-		{"Sparse Simplicial Complexes" = "applications/sparse_complexes.md"},
-		{"Zero-Memory Sampling & Shuffling" = "applications/random_sampling.md"}
+		{"Vectorizing Loops" = "applications/vectorized_loops.md"},
+		{"Simplicial Operators" = "applications/sparse_complexes.md"},
+		{"Sampling" = "applications/random_sampling.md"},
+		{"Character Index" = "applications/character_creator.md"}
 	]},
-	{"Dynamic Connectivity" = "connectivity.md"},
 	{"API Reference" = [
 		{"Products" = "api/product.md"},
 		{"Combinations" = "api/combinations.md"},
+		{"Subsets" = "api/subsets.md"},
 		{"Permutations" = "api/permutations.md"},
 		{"Partitions" = "api/partitions.md"},
 		{"Balanced Sequences" = "api/balseq.md"},
-		{"Gray Codes" = "api/graycode.md"},
 		{"Compositions" = "api/compositions.md"},
 		{"Trees" = "api/trees.md"},
 		{"Pairing" = "api/pairing.md"},
-		{"Hashing & MPHF" = "api/hashing.md"},
-		{"Dynamic Connectivity" = "api/connectivity.md"},
-		{"Special" = "api/special.md"}
+		{"Binomial" = "api/special.md"},
+		{"WASM Runtime" = "api/runtime.md"},
+		{"Types" = "api/types.md"}
 	]},
 	{"Glossary" = "glossary.md"}
 ]

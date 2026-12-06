@@ -6,7 +6,7 @@ $$
 \binom{n}{k} = \frac{n!}{k!(n - k)!} = \prod_{j=1}^{k} \frac{n - k + j}{j} \qquad \text{for } 0 \le k \le n.
 $$
 
-`combin.special` and `combin.combinatorial` provide broadcasted 64-bit binomial evaluation backed by a compile-time Pascal lookup table in Rust, along with analytical lower bounds (`find_n`), threshold search (`get_max_vertex`), and exact binomial inversion (`inverse_choose`)[^1].
+`combin.special` provides broadcasted 64-bit binomial evaluation backed by a compile-time Pascal lookup table in Rust, along with analytical lower bounds (`find_n`), threshold search (`get_max_vertex`), and exact binomial inversion (`inverse_choose`)[^1].
 
 ```python exec="on" source="above" result="console"
 import numpy as np
@@ -23,11 +23,11 @@ print("Inverted C(n, 3) = 19600 -> n =", n_recovered)
 print("Analytical lower bound find_n(19599, 3):", find_n(19_599, 3))
 ```
 
-Fast binomial evaluation and inversion serve as the positional weight table for [Combinations](../sets/combinations.md), [Multisets](multisets.md), [Simplicial](simplicial.md), [Compositions](../sets/compositions.md), and [Balanced Sequences](../sets/balseq.md).
+Fast binomial evaluation and inversion serve as the positional weight table for [Combinations](../sets/combinations.md), [Subsets](../sets/subsets.md), [Multisets](multisets.md), [Simplicial](simplicial.md), [Compositions](../sets/compositions.md), and [Balanced Sequences](../sets/balseq.md).
 
 ## Binomial Arithmetic and Inversion Rules
 
-Unranking in the combinatorial number system requires solving the inverse binomial threshold problem: given a rank $r \in \mathbb{N}$ and subset size $k$, locate the unique integer $n^*$ satisfying $\binom{n^* - 1}{k} \le r < \binom{n^*}{k}$[^1], providing the arithmetic primitives behind the [enumerated set abstraction](../index.md#enumerated-set-abstraction) for subset-based families:
+Unranking in the combinatorial number system requires solving the inverse binomial threshold problem: given a rank $r \in \mathbb{N}$ and subset size $k$, find the unique integer $n^*$ satisfying $\binom{n^* - 1}{k} \le r < \binom{n^*}{k}$[^1]. These primitives back the [indexed family abstraction](../index.md#indexed-family-abstraction) for subset-based families:
 
 $$
 \begin{aligned}
@@ -38,9 +38,20 @@ w^*(r, m, n) &= \min \left\{ w \in [n_{\text{lb}}, n + 1] : \binom{w}{m} > r \ri
 \end{aligned}
 $$
 
-[`binom`][combin.special.binom] evaluates broadcasted 64-bit binomial coefficients (with [`binom_int_exact`][combin.special.binom_int_exact] raising `OverflowError` whenever an entry exceeds $2^{64} - 1$, such as $\binom{68}{34}$). For inversion, [`find_n`][combin.combinatorial.find_n] solves quadratic and cubic equations directly for $k \in \{1, 2, 3\}$ and evaluates a fourth-order Stirling expansion $M(r, k)$ for $k \ge 4$ to obtain a tight lower bound $n_{\text{lb}} \le n^*$[^1], which [`get_max_vertex`][combin.combinatorial.get_max_vertex] and [`inverse_choose`][combin.combinatorial.inverse_choose] refine to the exact threshold vertex $w^*$ or exact preimage $n$.
+| Name | Operation | Function |
+| :--- | :--- | :--- |
+| **Binomial** | $(n, k) \mapsto \binom{n}{k}$ | [`binom`][combin.special.binom], [`binom_int_exact`][combin.special.binom_int_exact] |
+| **Lower bound** | $(r, k) \mapsto n_{\text{lb}}(r, k)$ | [`find_n`][combin.special.find_n] |
+| **Threshold search** | $(r, m, n) \mapsto w^*(r, m, n)$ | [`get_max_vertex`][combin.special.get_max_vertex] |
+| **Exact inversion** | $(x, k) \mapsto n \text{ with } \binom{n}{k} = x$ | [`inverse_choose`][combin.special.inverse_choose] |
+
+```python exec="true" html="true"
+from docs._viz import svg_binom_inversion
+
+print(svg_binom_inversion())
+```
 
 ??? info "Compile-time lookup table vs. 128-bit multiplicative fallback"
-    Because $\binom{67}{33} = 14{,}226{,}520{,}737{,}620{,}288{,}370 < 2^{64} < \binom{68}{34}$, every binomial coefficient with $n \le 67$ fits inside an unsigned 64-bit integer. `combin-core` embeds the complete $68 \times 68$ Pascal triangle in static read-only memory so that any evaluation with $n \le 67$ is a single cache-resident array lookup, falling back to 128-bit intermediate multiplication only when $n > 67$ and $\min(k, n - k)$ is small.
+    Because $\binom{67}{33} = 14{,}226{,}520{,}737{,}620{,}288{,}370 < 2^{64} < \binom{68}{34}$, every binomial coefficient with $n \le 67$ fits in an unsigned 64-bit integer. `combin-core` embeds the complete $68 \times 68$ Pascal triangle in static read-only memory so evaluations with $n \le 67$ resolve in a single cache-resident lookup. For $n > 67$ with small $\min(k, n - k)$, it falls back to 128-bit intermediate multiplication.
 
 [^1]: Vladimir Kruchinin, Dmitry Kruchinin, and Yuriy Shablya, "Unranking Small Combinations of a Large Set in Co-Lexicographic Order," *Algorithms* 15(2): 36, 2022.

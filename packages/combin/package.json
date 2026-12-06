@@ -1,0 +1,67 @@
+{
+  "name": "combin",
+  "version": "0.2.0",
+  "description": "Vectorized combinatorial enumeration, ranking, unranking, and validation powered by Rust and WebAssembly.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "wasm",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "import": "./dist/node.js"
+      },
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js"
+      },
+      "default": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js"
+      }
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./wasm": "./wasm/combin_wasm_bg.wasm"
+  },
+  "types": "./dist/node.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "docs": "typedoc --options typedoc.json && node scripts/postprocess-docs.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "combinatorics",
+    "combinations",
+    "permutations",
+    "cartesian-product",
+    "subsets",
+    "ranking",
+    "unranking",
+    "morton-code",
+    "simplicial-complex",
+    "wasm",
+    "webassembly",
+    "rust"
+  ],
+  "devDependencies": {
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typescript": "^5.9.3"
+  }
+}

@@ -9,8 +9,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::error::CombinError;
-use crate::hashing::splitmix64_mix;
+use combin_core::{rank_rows, CombinError};
+use combin_hash::splitmix64_mix;
+use ndarray::{Array1, Array2, ArrayView2, Zip};
 
 const TAG_SALT: u64 = 0x9e37_79b9_7f4a_7c15;
 const NONE_IDX: u32 = u32::MAX;
@@ -45,16 +46,22 @@ pub fn decode_edge_id(edge_id: u64, n: usize) -> Option<(usize, usize)> {
         return None;
     }
     let lo = (r - tri) as usize;
-    if lo < hi && hi < n {
-        Some((lo, hi))
-    } else {
-        None
-    }
+    (lo < hi && hi < n).then_some((lo, hi))
 }
 
 #[inline]
 const fn edge_tag(edge_id: u64) -> u64 {
     splitmix64_mix(edge_id ^ TAG_SALT)
+}
+
+#[inline]
+fn check_edge_row(row: ndarray::ArrayView1<'_, i64>) -> Result<(usize, usize), CombinError> {
+    if row[0] < 0 || row[1] < 0 {
+        return Err(CombinError::InvalidArgument(
+            "vertex indices must be non-negative",
+        ));
+    }
+    Ok((row[0] as usize, row[1] as usize))
 }
 
 // ============================================================================
@@ -134,20 +141,42 @@ impl DisjointSet {
     /// Merges the connected components containing `u` and `v` by size, recording the transition
     /// on the rollback stack. Returns `true` if two distinct components were merged.
     pub fn union(&mut self, u: usize, v: usize) -> Result<bool, CombinError> {
-        let ru = self.find(u)?;
-        let rv = self.find(v)?;
+        let (ru, rv) = (self.find(u)?, self.find(v)?);
         if ru == rv {
             return Ok(false);
         }
-        let size_u = -self.parent_or_size[ru];
-        let size_v = -self.parent_or_size[rv];
+        let (size_u, size_v) = (-self.parent_or_size[ru], -self.parent_or_size[rv]);
         let (large, small) = if size_u >= size_v { (ru, rv) } else { (rv, ru) };
-        let old_large_val = self.parent_or_size[large];
-        self.history.push((small, large, old_large_val));
+        self.history
+            .push((small, large, self.parent_or_size[large]));
         self.parent_or_size[large] = -(size_u + size_v);
         self.parent_or_size[small] = large as i64;
         self.num_components -= 1;
         Ok(true)
+    }
+
+    /// Merges a 2D `(m, 2)` batch of undirected edges, returning the number of newly merged components.
+    pub fn union_batch(&mut self, edges: ArrayView2<'_, i64>) -> Result<usize, CombinError> {
+        if edges.ncols() != 2 {
+            return Err(CombinError::InvalidArgument("edges must have shape (m, 2)"));
+        }
+        let mut merged = 0usize;
+        for row in edges.rows() {
+            let (u, v) = check_edge_row(row)?;
+            merged += usize::from(self.union(u, v)?);
+        }
+        Ok(merged)
+    }
+
+    /// Evaluates connectivity across a 2D `(m, 2)` batch of vertex pairs.
+    pub fn connected_batch(&self, pairs: ArrayView2<'_, i64>) -> Result<Array1<bool>, CombinError> {
+        if pairs.ncols() != 2 {
+            return Err(CombinError::InvalidArgument("pairs must have shape (m, 2)"));
+        }
+        rank_rows(pairs, |row| {
+            let (u, v) = check_edge_row(row)?;
+            self.connected(u, v)
+        })
     }
 
     /// Returns a snapshot token capturing the current number of recorded union merges.
@@ -174,19 +203,17 @@ impl DisjointSet {
     }
 
     /// Assigns contiguous 0-based component labels in `{0, ..., num_components - 1}` to all `n` vertices.
-    pub fn component_labels(&self) -> Vec<usize> {
-        let mut root_to_label = vec![usize::MAX; self.n];
-        let mut labels = vec![0usize; self.n];
-        let mut next_label = 0usize;
-        for (u, dst) in labels.iter_mut().enumerate() {
+    pub fn component_labels(&self) -> Array1<u64> {
+        let mut root_to_label = vec![u64::MAX; self.n];
+        let mut next_label = 0u64;
+        Array1::from_iter((0..self.n).map(|u| {
             let r = self.find(u).unwrap_or(u);
-            if root_to_label[r] == usize::MAX {
+            if root_to_label[r] == u64::MAX {
                 root_to_label[r] = next_label;
                 next_label += 1;
             }
-            *dst = root_to_label[r];
-        }
-        labels
+            root_to_label[r]
+        }))
     }
 }
 
@@ -194,7 +221,7 @@ impl DisjointSet {
 // 2. RandomizedCutset (KKM13 XOR l_0-Sampler)
 // ============================================================================
 
-/// Linear $\mathbb{F}_2$ XOR cutset sketch over `num_trials * num_levels` dyadic cells.
+/// Linear $\mathbb{F}_2$ XOR cutset sketch over a `(num_trials, num_levels)` 2D array of dyadic cells.
 ///
 /// Each cell stores `(xor_edge_id, xor_checksum_tag)`. Adding or removing an edge from a vertex
 /// or merging two vertex sketches is bitwise XOR (`^=`).
@@ -202,7 +229,7 @@ impl DisjointSet {
 pub struct CutsetSketch {
     pub num_levels: usize,
     pub num_trials: usize,
-    pub cells: Vec<(u64, u64)>,
+    pub cells: Array2<(u64, u64)>,
 }
 
 impl CutsetSketch {
@@ -211,7 +238,7 @@ impl CutsetSketch {
         Self {
             num_levels,
             num_trials,
-            cells: vec![(0u64, 0u64); num_levels * num_trials],
+            cells: Array2::from_elem((num_trials, num_levels), (0u64, 0u64)),
         }
     }
 
@@ -224,10 +251,12 @@ impl CutsetSketch {
     /// Accumulates another `CutsetSketch` into `self` via componentwise bitwise XOR.
     #[inline]
     pub fn xor_assign(&mut self, other: &Self) {
-        for (dst, &src) in self.cells.iter_mut().zip(other.cells.iter()) {
-            dst.0 ^= src.0;
-            dst.1 ^= src.1;
-        }
+        Zip::from(&mut self.cells)
+            .and(&other.cells)
+            .for_each(|dst, &src| {
+                dst.0 ^= src.0;
+                dst.1 ^= src.1;
+            });
     }
 
     /// Toggles (inserts or deletes) a 1-based edge ID `edge_id` across all `num_trials` using `seed`.
@@ -237,13 +266,11 @@ impl CutsetSketch {
             return;
         }
         let tag = edge_tag(edge_id);
-        for t in 0..self.num_trials {
+        for (t, mut row) in self.cells.rows_mut().into_iter().enumerate() {
             let trial_seed = splitmix64_mix(seed.wrapping_add(t as u64));
             let h = splitmix64_mix(edge_id ^ trial_seed);
             let max_lvl = (h.trailing_zeros() as usize).min(self.num_levels - 1);
-            let row_offset = t * self.num_levels;
-            for lvl in 0..=max_lvl {
-                let cell = &mut self.cells[row_offset + lvl];
+            for cell in row.iter_mut().take(max_lvl + 1) {
                 cell.0 ^= edge_id;
                 cell.1 ^= tag;
             }
@@ -296,13 +323,12 @@ impl RandomizedCutset {
             return Err(CombinError::InvalidArgument("num_trials must be >= 1"));
         }
         let num_levels = default_cutset_levels(n);
-        let sketches = vec![CutsetSketch::new(num_levels, num_trials); n];
         Ok(Self {
             n,
             num_levels,
             num_trials,
             seed,
-            sketches,
+            sketches: vec![CutsetSketch::new(num_levels, num_trials); n],
             active_edges: BTreeSet::new(),
         })
     }
@@ -397,12 +423,10 @@ impl RandomizedCutset {
             in_subset[u] = true;
         }
         let agg = self.subset_sketch(subset)?;
-        for (u, v) in agg.candidate_edges(self.n) {
-            if in_subset[u] != in_subset[v] && self.active_edges.contains(&(u, v)) {
-                return Ok(Some((u, v)));
-            }
-        }
-        Ok(None)
+        Ok(agg
+            .candidate_edges(self.n)
+            .into_iter()
+            .find(|&(u, v)| in_subset[u] != in_subset[v] && self.active_edges.contains(&(u, v))))
     }
 }
 
@@ -421,6 +445,22 @@ struct EttNode {
     vert_count: u32,
     self_sketch: CutsetSketch,
     sub_sketch: CutsetSketch,
+}
+
+impl EttNode {
+    fn new(prio: u64, vertex: u32, sketch: CutsetSketch) -> Self {
+        Self {
+            left: NONE_IDX,
+            right: NONE_IDX,
+            parent: NONE_IDX,
+            prio,
+            vertex,
+            node_count: 1,
+            vert_count: u32::from(vertex != NONE_IDX),
+            self_sketch: sketch.clone(),
+            sub_sketch: sketch,
+        }
+    }
 }
 
 /// Dynamic forest data structure backed by a flat-arena implicit Treap over Euler tours.
@@ -447,22 +487,13 @@ impl EulerTourTree {
         } else {
             0
         };
-        let mut nodes = Vec::with_capacity(n * 3);
-        for u in 0..n {
-            let prio = splitmix64_mix(seed.wrapping_add(u as u64).wrapping_add(1));
-            let empty_sketch = CutsetSketch::new(num_levels, num_trials);
-            nodes.push(EttNode {
-                left: NONE_IDX,
-                right: NONE_IDX,
-                parent: NONE_IDX,
-                prio,
-                vertex: u as u32,
-                node_count: 1,
-                vert_count: 1,
-                self_sketch: empty_sketch.clone(),
-                sub_sketch: empty_sketch,
-            });
-        }
+        let empty = CutsetSketch::new(num_levels, num_trials);
+        let nodes = (0..n)
+            .map(|u| {
+                let prio = splitmix64_mix(seed.wrapping_add(u as u64).wrapping_add(1));
+                EttNode::new(prio, u as u32, empty.clone())
+            })
+            .collect();
         Self {
             n,
             num_levels,
@@ -507,33 +538,17 @@ impl EulerTourTree {
                 .wrapping_add(self.nodes.len() as u64)
                 .wrapping_add(salt),
         );
-        let empty_sketch = CutsetSketch::new(self.num_levels, self.num_trials);
+        let node = EttNode::new(
+            prio,
+            NONE_IDX,
+            CutsetSketch::new(self.num_levels, self.num_trials),
+        );
         if let Some(idx) = self.free_darts.pop() {
-            self.nodes[idx as usize] = EttNode {
-                left: NONE_IDX,
-                right: NONE_IDX,
-                parent: NONE_IDX,
-                prio,
-                vertex: NONE_IDX,
-                node_count: 1,
-                vert_count: 0,
-                self_sketch: empty_sketch.clone(),
-                sub_sketch: empty_sketch,
-            };
+            self.nodes[idx as usize] = node;
             idx
         } else {
             let idx = self.nodes.len() as u32;
-            self.nodes.push(EttNode {
-                left: NONE_IDX,
-                right: NONE_IDX,
-                parent: NONE_IDX,
-                prio,
-                vertex: NONE_IDX,
-                node_count: 1,
-                vert_count: 0,
-                self_sketch: empty_sketch.clone(),
-                sub_sketch: empty_sketch,
-            });
+            self.nodes.push(node);
             idx
         }
     }
@@ -544,28 +559,20 @@ impl EulerTourTree {
             return;
         }
         let xi = x as usize;
-        let l = self.nodes[xi].left;
-        let r = self.nodes[xi].right;
+        let (l, r) = (self.nodes[xi].left, self.nodes[xi].right);
         let mut n_cnt = 1u32;
         let mut v_cnt = u32::from(self.nodes[xi].vertex != NONE_IDX);
         let mut agg = self.nodes[xi].self_sketch.clone();
 
-        if l != NONE_IDX {
-            let li = l as usize;
-            self.nodes[li].parent = x;
-            n_cnt += self.nodes[li].node_count;
-            v_cnt += self.nodes[li].vert_count;
-            if self.num_trials > 0 {
-                agg.xor_assign(&self.nodes[li].sub_sketch);
-            }
-        }
-        if r != NONE_IDX {
-            let ri = r as usize;
-            self.nodes[ri].parent = x;
-            n_cnt += self.nodes[ri].node_count;
-            v_cnt += self.nodes[ri].vert_count;
-            if self.num_trials > 0 {
-                agg.xor_assign(&self.nodes[ri].sub_sketch);
+        for child in [l, r] {
+            if child != NONE_IDX {
+                let ci = child as usize;
+                self.nodes[ci].parent = x;
+                n_cnt += self.nodes[ci].node_count;
+                v_cnt += self.nodes[ci].vert_count;
+                if self.num_trials > 0 {
+                    agg.xor_assign(&self.nodes[ci].sub_sketch);
+                }
             }
         }
         self.nodes[xi].node_count = n_cnt;
@@ -581,25 +588,23 @@ impl EulerTourTree {
         x
     }
 
+    #[inline]
+    fn subtree_nodes(&self, x: u32) -> u32 {
+        if x != NONE_IDX {
+            self.nodes[x as usize].node_count
+        } else {
+            0
+        }
+    }
+
     /// Computes the 0-based in-order index of treap node `x` within its BST.
     #[inline]
     fn order_index(&self, mut x: u32) -> u32 {
-        let l = self.nodes[x as usize].left;
-        let mut idx = if l != NONE_IDX {
-            self.nodes[l as usize].node_count
-        } else {
-            0
-        };
+        let mut idx = self.subtree_nodes(self.nodes[x as usize].left);
         while self.nodes[x as usize].parent != NONE_IDX {
             let p = self.nodes[x as usize].parent;
             if self.nodes[p as usize].right == x {
-                let pl = self.nodes[p as usize].left;
-                let left_sz = if pl != NONE_IDX {
-                    self.nodes[pl as usize].node_count
-                } else {
-                    0
-                };
-                idx += 1 + left_sz;
+                idx += 1 + self.subtree_nodes(self.nodes[p as usize].left);
             }
             x = p;
         }
@@ -612,11 +617,7 @@ impl EulerTourTree {
         }
         let ri = root as usize;
         let l = self.nodes[ri].left;
-        let left_sz = if l != NONE_IDX {
-            self.nodes[l as usize].node_count
-        } else {
-            0
-        };
+        let left_sz = self.subtree_nodes(l);
         if k <= left_sz {
             let (ll, lr) = self.split_at(l, k);
             self.nodes[ri].left = lr;
@@ -650,18 +651,15 @@ impl EulerTourTree {
             self.nodes[left_root as usize].parent = NONE_IDX;
             return left_root;
         }
-        let li = left_root as usize;
-        let ri = right_root as usize;
+        let (li, ri) = (left_root as usize, right_root as usize);
         if self.nodes[li].prio >= self.nodes[ri].prio {
-            let lr = self.nodes[li].right;
-            let merged = self.join(lr, right_root);
+            let merged = self.join(self.nodes[li].right, right_root);
             self.nodes[li].right = merged;
             self.nodes[li].parent = NONE_IDX;
             self.pull(left_root);
             left_root
         } else {
-            let rl = self.nodes[ri].left;
-            let merged = self.join(left_root, rl);
+            let merged = self.join(left_root, self.nodes[ri].left);
             self.nodes[ri].left = merged;
             self.nodes[ri].parent = NONE_IDX;
             self.pull(right_root);
@@ -720,8 +718,7 @@ impl EulerTourTree {
         if self.connected(u, v)? {
             return Ok(false);
         }
-        let root_u = self.reroot(u)?;
-        let root_v = self.reroot(v)?;
+        let (root_u, root_v) = (self.reroot(u)?, self.reroot(v)?);
         let d_uv = self.alloc_dart((u * self.n + v) as u64);
         let d_vu = self.alloc_dart((v * self.n + u) as u64);
         let key = if u < v { (u, v) } else { (v, u) };
@@ -747,21 +744,19 @@ impl EulerTourTree {
             return Ok(false);
         };
         let root = self.bst_root(d1);
-        let p1 = self.order_index(d1);
-        let p2 = self.order_index(d2);
-        let (first, second) = if p1 < p2 { (d1, d2) } else { (d2, d1) };
+        let (first, second) = if self.order_index(d1) < self.order_index(d2) {
+            (d1, d2)
+        } else {
+            (d2, d1)
+        };
 
-        let pos1 = self.order_index(first);
-        let (left_part, rest1) = self.split_at(root, pos1);
+        let (left_part, rest1) = self.split_at(root, self.order_index(first));
         let (_first_node, after_first) = self.split_at(rest1, 1);
-
-        let pos2 = self.order_index(second);
-        let (_middle_tree, rest2) = self.split_at(after_first, pos2);
+        let (_middle_tree, rest2) = self.split_at(after_first, self.order_index(second));
         let (_second_node, right_part) = self.split_at(rest2, 1);
 
         self.join(right_part, left_part);
-        self.free_darts.push(first);
-        self.free_darts.push(second);
+        self.free_darts.extend([first, second]);
         self.num_components += 1;
         Ok(true)
     }
@@ -799,7 +794,7 @@ impl EulerTourTree {
     }
 
     /// Collects all vertex indices belonging to the tree component containing `u`.
-    pub fn component_vertices(&self, u: usize) -> Result<Vec<usize>, CombinError> {
+    pub fn component_vertices(&self, u: usize) -> Result<Array1<u64>, CombinError> {
         if u >= self.n {
             return Err(CombinError::InvalidArgument(
                 "vertex index out of bounds in EulerTourTree",
@@ -817,13 +812,13 @@ impl EulerTourTree {
                 stack.push(node.right);
             }
             if node.vertex != NONE_IDX {
-                out.push(node.vertex as usize);
+                out.push(node.vertex as u64);
             }
             if node.left != NONE_IDX {
                 stack.push(node.left);
             }
         }
-        Ok(out)
+        Ok(Array1::from_vec(out))
     }
 }
 
@@ -941,33 +936,28 @@ impl DynamicGraph {
         self.ett.component_size(u)
     }
 
-    fn add_non_tree(&mut self, u: usize, v: usize) -> Result<(), CombinError> {
+    fn toggle_non_tree(&mut self, u: usize, v: usize, insert: bool) -> Result<bool, CombinError> {
         let key = if u < v { (u, v) } else { (v, u) };
-        if self.non_tree_edges.insert(key) {
-            self.non_tree_adj[u].insert(v);
-            self.non_tree_adj[v].insert(u);
+        let changed = if insert {
+            self.non_tree_edges.insert(key)
+        } else {
+            self.non_tree_edges.remove(&key)
+        };
+        if changed {
+            if insert {
+                self.non_tree_adj[u].insert(v);
+                self.non_tree_adj[v].insert(u);
+            } else {
+                self.non_tree_adj[u].remove(&v);
+                self.non_tree_adj[v].remove(&u);
+            }
             if self.mode != DynamicMode::Exact {
                 let edge_id = encode_edge_id(u, v, self.n)?;
                 self.ett.toggle_vertex_edge(u, edge_id)?;
                 self.ett.toggle_vertex_edge(v, edge_id)?;
             }
         }
-        Ok(())
-    }
-
-    fn remove_non_tree(&mut self, u: usize, v: usize) -> Result<bool, CombinError> {
-        let key = if u < v { (u, v) } else { (v, u) };
-        if self.non_tree_edges.remove(&key) {
-            self.non_tree_adj[u].remove(&v);
-            self.non_tree_adj[v].remove(&u);
-            if self.mode != DynamicMode::Exact {
-                let edge_id = encode_edge_id(u, v, self.n)?;
-                self.ett.toggle_vertex_edge(u, edge_id)?;
-                self.ett.toggle_vertex_edge(v, edge_id)?;
-            }
-            return Ok(true);
-        }
-        Ok(false)
+        Ok(changed)
     }
 
     /// Inserts undirected edge `{u, v}` into the dynamic graph.
@@ -980,7 +970,7 @@ impl DynamicGraph {
         if !self.ett.connected(u, v)? {
             self.ett.link(u, v)?;
         } else {
-            self.add_non_tree(u, v)?;
+            self.toggle_non_tree(u, v, true)?;
         }
         Ok(true)
     }
@@ -989,7 +979,7 @@ impl DynamicGraph {
     /// replacement spanning-tree edge via the `EulerTourTree` cutset sketch when `{u, v}` is a tree edge.
     pub fn delete_edge(&mut self, u: usize, v: usize) -> Result<bool, CombinError> {
         let _ = encode_edge_id(u, v, self.n)?;
-        if self.remove_non_tree(u, v)? {
+        if self.toggle_non_tree(u, v, false)? {
             return Ok(true);
         }
         if !self.ett.cut(u, v)? {
@@ -997,36 +987,33 @@ impl DynamicGraph {
         }
 
         // {u, v} was a spanning-tree edge; pick the smaller of the two resulting subtrees T_1
-        let size_u = self.ett.component_size(u)?;
-        let size_v = self.ett.component_size(v)?;
-        let small_rep = if size_u <= size_v { u } else { v };
-
+        let small_rep = if self.ett.component_size(u)? <= self.ett.component_size(v)? {
+            u
+        } else {
+            v
+        };
+        let root_small = self.ett.bst_root(small_rep as u32);
         let mut replacement: Option<(usize, usize)> = None;
 
         // Phase 1: Query O(1) aggregated RandomizedCutset XOR sketch at the root of T_1 in the ET-Tree
         if self.mode != DynamicMode::Exact {
-            let candidates = self
+            replacement = self
                 .ett
                 .component_sketch(small_rep)?
-                .candidate_edges(self.n);
-            let root_small = self.ett.bst_root(small_rep as u32);
-            for (x, y) in candidates {
-                if self.non_tree_edges.contains(&(x, y)) {
-                    let rx = self.ett.bst_root(x as u32);
-                    let ry = self.ett.bst_root(y as u32);
-                    if (rx == root_small) != (ry == root_small) {
-                        replacement = Some((x, y));
-                        break;
-                    }
-                }
-            }
+                .candidate_edges(self.n)
+                .into_iter()
+                .find(|&(x, y)| {
+                    self.non_tree_edges.contains(&(x, y))
+                        && (self.ett.bst_root(x as u32) == root_small)
+                            != (self.ett.bst_root(y as u32) == root_small)
+                });
         }
 
         // Phase 2: Exact fallback scan over the smaller subtree T_1 when in LasVegas or Exact mode
         if replacement.is_none() && self.mode != DynamicMode::MonteCarlo {
-            let root_small = self.ett.bst_root(small_rep as u32);
             let small_verts = self.ett.component_vertices(small_rep)?;
-            'outer: for w in small_verts {
+            'outer: for &w64 in &small_verts {
+                let w = w64 as usize;
                 for &nbr in &self.non_tree_adj[w] {
                     if self.ett.bst_root(nbr as u32) != root_small {
                         replacement = Some(if w < nbr { (w, nbr) } else { (nbr, w) });
@@ -1038,10 +1025,47 @@ impl DynamicGraph {
 
         // Promote replacement non-tree edge into the spanning forest F
         if let Some((rx, ry)) = replacement {
-            self.remove_non_tree(rx, ry)?;
+            self.toggle_non_tree(rx, ry, false)?;
             self.ett.link(rx, ry)?;
         }
         Ok(true)
+    }
+
+    /// Inserts a 2D `(m, 2)` batch of undirected edges, returning the number of newly added edges.
+    pub fn insert_batch(&mut self, edges: ArrayView2<'_, i64>) -> Result<usize, CombinError> {
+        if edges.ncols() != 2 {
+            return Err(CombinError::InvalidArgument("edges must have shape (m, 2)"));
+        }
+        let mut added = 0usize;
+        for row in edges.rows() {
+            let (u, v) = check_edge_row(row)?;
+            added += usize::from(self.insert_edge(u, v)?);
+        }
+        Ok(added)
+    }
+
+    /// Deletes a 2D `(m, 2)` batch of undirected edges, returning the number of deleted edges.
+    pub fn delete_batch(&mut self, edges: ArrayView2<'_, i64>) -> Result<usize, CombinError> {
+        if edges.ncols() != 2 {
+            return Err(CombinError::InvalidArgument("edges must have shape (m, 2)"));
+        }
+        let mut removed = 0usize;
+        for row in edges.rows() {
+            let (u, v) = check_edge_row(row)?;
+            removed += usize::from(self.delete_edge(u, v)?);
+        }
+        Ok(removed)
+    }
+
+    /// Evaluates connectivity across a 2D `(m, 2)` batch of vertex pairs.
+    pub fn connected_batch(&self, pairs: ArrayView2<'_, i64>) -> Result<Array1<bool>, CombinError> {
+        if pairs.ncols() != 2 {
+            return Err(CombinError::InvalidArgument("pairs must have shape (m, 2)"));
+        }
+        rank_rows(pairs, |row| {
+            let (u, v) = check_edge_row(row)?;
+            self.connected(u, v)
+        })
     }
 }
 

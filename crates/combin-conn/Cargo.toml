@@ -1,0 +1,13 @@
+[package]
+name = "combin-conn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Dynamic graph connectivity data structures: rollback DisjointSet, KKM13 RandomizedCutset, EulerTourTree, and DynamicGraph."
+
+[dependencies]
+combin-core = { path = "../combin-core" }
+combin-hash = { path = "../combin-hash" }
+ndarray = "0.16"

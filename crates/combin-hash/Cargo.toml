@@ -1,0 +1,12 @@
+[package]
+name = "combin-hash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Bijective integer mixers, deterministic 64-bit Miller-Rabin primality, universal hashing, Hull-Dobell LCGs, and order-preserving Minimal Perfect Hash Functions."
+
+[dependencies]
+combin-core = { path = "../combin-core" }
+ndarray = "0.16"

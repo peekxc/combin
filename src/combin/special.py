@@ -1,4 +1,4 @@
-"""Contains broadcasted exact binomial coefficient arithmetic backed by Rust."""
+"""Contains broadcasted exact binomial coefficient arithmetic and inversion primitives backed by Rust."""
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -55,11 +55,6 @@ def binom(
 
     Returns:
         Broadcasted `uint64` array of binomial coefficients (with invalid ranges mapped to `0`).
-
-    Examples:
-        >>> binom(10, 2)
-        array(45, dtype=uint64)
-        >>> binom(range(10), 2)
     """
     return _broadcast_binom(n, k, out=out, exact=False)
 
@@ -84,3 +79,59 @@ def binom_int_exact(
         Broadcasted `uint64` array of exact binomial coefficients.
     """
     return _broadcast_binom(n, k, out=out, exact=True)
+
+
+def find_n(r: int, k: int) -> int:
+    r"""Compute an analytical lower bound for binomial coefficient inversion.
+
+    This function determines an approximate value $n \in \mathbb{N}$ satisfying:
+
+    $$ C(n-1, k) \leq r < C(n, k) $$
+
+    in $\approx O(1)$ time.
+
+    Args:
+        r: Target binomial threshold or rank.
+        k: Combination tuple size.
+
+    Returns:
+        Lower bound integer $n$ satisfying $n \le n^*$ where $C(n^* - 1, k) \le r < C(n^*, k)$.
+
+    References:
+        - Kruchinin, Vladimir, et al. "Unranking Small Combinations of a Large Set in Co-Lexicographic Order." Algorithms 15.2 (2022): 36.
+    """
+    return _core.find_n(r, k)
+
+
+def get_max_vertex(r: int, m: int, n: int, use_lb: bool = True, c_val: int = 0) -> int:
+    """Find the smallest vertex index `w` satisfying `choose(w, m) > r` (1 + largest index with `r >= choose(w, m)`).
+
+    This function combines the `find_n` analytical lower bound with optional early-exit linear probes
+    and binary search over `[k_lb, n]`.
+    """
+    return _core.get_max_vertex(r, m, n, bool(use_lb), c_val)
+
+
+def inverse_choose(x: int, k: int, exact: bool = True) -> int:
+    r"""Invert the binomial coefficient to find `n` such that `binom(n, k) = x`.
+
+    This function recovers the integer $n$ satisfying:
+
+    $$ \binom{n}{k} = \frac{n!}{k!(n - k)!} = x $$
+
+    using the `find_n` analytical Stirling lower bound followed by threshold search in Rust.
+    When `exact=True`, raises a `ValueError` if `x` is not an exact binomial coefficient for `k`.
+
+    Args:
+        x: Non-negative target binomial value.
+        k: Subset cardinality (`k >= 1`).
+        exact: When True, require `binom(n, k) == x` exactly; when False, return the floor `n`.
+
+    Returns:
+        Integer ground-set size `n`.
+
+    References:
+        - https://math.stackexchange.com/questions/103377/how-to-reverse-the-n-choose-k-formula
+    """
+    ensure(x >= 0, "x must be a non-negative integer")
+    return _core.inverse_choose(x, k, bool(exact))

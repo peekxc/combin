@@ -1,0 +1,16 @@
+[package]
+name = "combin-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "WebAssembly (wasm-bindgen) bindings for combin-core."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+combin-core = { path = "../combin-core" }
+ndarray = "0.16"
+wasm-bindgen = "=0.2.114"

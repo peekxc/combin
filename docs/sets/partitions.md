@@ -10,27 +10,23 @@ Evaluating the dynamic programming recurrence table $P(n, k)$ maps all restricte
 
 ```python exec="on" source="above" result="console"
 import numpy as np
-from combin import (
-    npart_count,
-    npart_rsf_lex_rank,
-    npart_rsf_lex_unrank,
-)
+from combin import npart_count, npart_rank, npart_unrank
 
 n, k = 8, 3
 total = npart_count(n, k)
 print(f"All P({n}, {k}) = {total} restricted standard-form partitions:")
 
 # Unrank all ranks 0..total-1 in a single vectorized call
-parts = npart_rsf_lex_unrank(np.arange(total), n, k)
+parts = npart_unrank(np.arange(total), n, k)
 print(parts)
-print("Recovered ranks:", npart_rsf_lex_rank(parts, n, k))
+print("Recovered ranks:", npart_rank(parts, n, k))
 ```
 
 In combinatorics, representation theory, and statistical physics, integer partitions into $k$ parts enumerate occupancy distributions of $n$ indistinguishable particles across $k$ indistinguishable non-empty energy states ([Twelvefold way](https://en.wikipedia.org/wiki/Twelvefold_way)), [Young diagrams](https://en.wikipedia.org/wiki/Young_tableau) with a fixed number of rows, and conjugacy class sizes in the [symmetric group](permutations.md). When the order of summands is significant or zero parts are allowed, see [Compositions](compositions.md).
 
 ## Recurrence Table and Lexicographical Bijection
 
-Every RSF partition $1 \le a_0 \le \dots \le a_{k-1}$ of $n$ either begins with smallest part $a_0 = 1$ (leaving a partition of $n - 1$ into $k - 1$ parts) or has $a_0 \ge 2$ (so subtracting $1$ from all $k$ parts yields a partition of $n - k$ into $k$ parts). This dichotomy induces the recurrence and ranking bijection for the [enumerated set abstraction](../index.md#enumerated-set-abstraction) over partitions[^2]:
+Every RSF partition $1 \le a_0 \le \dots \le a_{k-1}$ of $n$ falls into one of two cases. Either $a_0 = 1$ (leaving a partition of $n - 1$ into $k - 1$ parts), or $a_0 \ge 2$ (so subtracting $1$ from every part yields a partition of $n - k$ into $k$ parts). This split defines the recurrence and ranking bijection for the [indexed family abstraction](../index.md#indexed-family-abstraction) over partitions[^2]:
 
 $$
 \begin{aligned}
@@ -40,7 +36,20 @@ P(n, k) &= \begin{cases} \mathbf{1}_{\{n = 0\}}, & k = 0, \\ 0, & 0 \le n < k, \
 \end{aligned}
 $$
 
-[`npart_table`][combin.partition.npart_table] builds the $(n + 1) \times (k + 1)$ table of counts $P(i, j)$, and [`npart_count`][combin.partition.npart_count] returns the total $P(n, k)$. Because all $P(n - 1, k - 1)$ partitions with $a_0 = 1$ precede the $P(n - k, k)$ partitions with $a_0 \ge 2$ in lexicographical order, [`npart_rsf_lex_rank`][combin.partition.npart_rsf_lex_rank] and [`npart_rsf_lex_unrank`][combin.partition.npart_rsf_lex_unrank] walk the table in $k$ steps, complemented by [`npart_rsf_lex_successor`][combin.partition.npart_rsf_lex_successor] and [`npart_rsf_check`][combin.partition.npart_rsf_check].
+| Name | Operation | Function |
+| :--- | :--- | :--- |
+| **Count** | $(n, k) \mapsto P(n, k)$ | [`npart_count`][combin.partition.npart_count], [`npart_table`][combin.partition.npart_table] |
+| **Enumerate** | $\mathcal{P}(n, k) \mapsto (a_0, \dots, a_{N-1})$ | [`npart_enum`][combin.partition.npart_enum], [`nparts`][combin.partition.nparts] |
+| **Rank** | $\mathcal{P}(n, k) \to \{0, \dots, P(n, k) - 1\}$ | [`npart_rank`][combin.partition.npart_rank] |
+| **Unrank** | $\{0, \dots, P(n, k) - 1\} \to \mathcal{P}(n, k)$ | [`npart_unrank`][combin.partition.npart_unrank] |
+| **Successor** | $(a, r) \mapsto (\operatorname{next}(a), r + 1)$ | [`npart_successor`][combin.partition.npart_successor] |
+| **Validate** | $a \mapsto [a \in \mathcal{P}(n, k)]$ | [`npart_check`][combin.partition.npart_check] |
+
+```python exec="true" html="true"
+from docs._viz import svg_partitions_young
+
+print(svg_partitions_young(8, 3))
+```
 
 [^1]: George E. Andrews, *The Theory of Partitions*, Cambridge University Press, 1998.
 [^2]: Donald L. Kreher and Douglas R. Stinson, *Combinatorial Algorithms: Generation, Enumeration, and Search*, Chapter 3 ("Partitions"), CRC Press, 1999.

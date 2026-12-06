@@ -1,6 +1,6 @@
 # Multisets
 
-A [**$k$-multiset**](https://en.wikipedia.org/wiki/Multiset) (or **$k$-combination with replacement**) drawn from a set $X$ is an unordered selection of $k$ elements from $X$ in which repetitions are permitted[^1]. Indexing an $n$-element set by $\{0, 1, \dots, n - 1\}$ represents each $k$-multiset canonically as a non-decreasing $k$-tuple:
+A [**$k$-multiset**](https://en.wikipedia.org/wiki/Multiset) (or **$k$-combination with replacement**) drawn from a set $X$ is an unordered selection of $k$ elements from $X$ in which repetitions are permitted[^1]. Labeling the elements of an $n$-element set $X$ by $\{0, 1, \dots, n - 1\}$ gives each $k$-multiset a unique non-decreasing tuple representation:
 
 $$
 m = (m_0, m_1, \dots, m_{k-1}), \qquad 0 \le m_0 \le m_1 \le \dots \le m_{k-1} < n.
@@ -8,24 +8,37 @@ $$
 
 Rather than introducing a separate number system, `combin` maps all $\left(\!\binom{n}{k}\!\right) = \binom{n + k - 1}{k}$ multisets bijectively to ranks $r \in \{0, 1, \dots, \binom{n + k - 1}{k} - 1\}$ by shifting them to strict $k$-combinations in [Combinations](../sets/combinations.md).
 
-```python exec="on" source="above" result="console"
-import numpy as np
-from combin import multiset_count, multiset_to_rank, rank_to_multiset
+=== "Lexicographical"
 
-n, k = 4, 3
-print(f"Total {k}-multisets of {n} elements: {multiset_count(n, k)}")
+    ```python exec="on" source="above" result="console"
+    from combin import multiset_count, multiset_rank, multiset_unrank, multisets
 
-ranks = np.array([0, 1, 10, 19], dtype=np.uint64)
-ms = rank_to_multiset(ranks, k=k, n=n, order="lex")
-print("Unranked multisets:\n", ms)
-print("Recovered ranks:", multiset_to_rank(ms, n=n, order="lex"))
-```
+    n, k = 3, 3
+    all_m = multisets(n, k, order="lex")
+    print(f"All {multiset_count(n, k)} multisets (lex):\n", all_m)
+    ranks = multiset_rank(all_m[:4], n=n, order="lex")
+    print("First 4 ranks:", ranks)
+    print("Unranked:\n", multiset_unrank(ranks, k=k, n=n, order="lex"))
+    ```
+
+=== "Colexicographical"
+
+    ```python exec="on" source="above" result="console"
+    from combin import multiset_count, multiset_rank, multiset_unrank, multisets
+
+    n, k = 3, 3
+    all_m = multisets(n, k, order="colex")
+    print(f"All {multiset_count(n, k)} multisets (colex):\n", all_m)
+    ranks = multiset_rank(all_m[:4], n=n, order="colex")
+    print("First 4 ranks:", ranks)
+    print("Unranked:\n", multiset_unrank(ranks, k=k, n=n, order="colex"))
+    ```
 
 In algebra, statistics, and statistical mechanics, $k$-multisets index degree-$k$ homogeneous monomials in $n$ variables, [bootstrap resampling](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)) draws of size $k$, and [Bose–Einstein occupancy states](https://en.wikipedia.org/wiki/Bose%E2%80%93Einstein_statistics) of $k$ indistinguishable bosons across $n$ quantum states. For $k = 2$, 2-multisets $(i, j)$ with $0 \le i \le j < n$ index the $\binom{n + 1}{2}$ upper-triangular entries of a symmetric $n \times n$ matrix *including* the main diagonal.
 
 ## The Shift Bijection to Combinations
 
-Adding the 0-based coordinate index $i \in \{0, \dots, k - 1\}$ to each entry $m_i$ transforms any non-decreasing $k$-multiset into a strictly increasing $k$-combination in $\{0, 1, \dots, n + k - 2\}$, extending the [enumerated set abstraction](../index.md#enumerated-set-abstraction) to combinations with replacement[^1]:
+Adding the 0-based coordinate index $i \in \{0, \dots, k - 1\}$ to each entry $m_i$ turns a non-decreasing $k$-multiset into a strictly increasing $k$-combination in $\{0, \dots, n + k - 2\}$. This shift extends the [indexed family abstraction](../index.md#indexed-family-abstraction) to combinations with replacement[^1]:
 
 $$
 \begin{aligned}
@@ -36,6 +49,30 @@ m_i &= c_i - i \quad \text{for } i \in \{0, \dots, k - 1\} && \text{(inverse shi
 \end{aligned}
 $$
 
-Because $c_i = m_i + i$ adds a fixed offset per coordinate, it preserves both `"lex"` and `"colex"` ordering. [`multiset_count`][combin.combinatorial.multiset_count] and [`multiset_check`][combin.combinatorial.multiset_check] evaluate cardinality and domain validity, while [`multiset_to_rank`][combin.combinatorial.multiset_to_rank], [`rank_to_multiset`][combin.combinatorial.rank_to_multiset], and [`multiset_lex_successor`][combin.combinatorial.multiset_lex_successor] delegate directly to the combinadic kernels.
+| Name | Operation | Function |
+| :--- | :--- | :--- |
+| **Count** | $(n, k) \mapsto \binom{n + k - 1}{k}$ | [`multiset_count`][combin.combinatorial.multiset_count] |
+| **Enumerate** | $\left(\!\binom{X}{k}\!\right) \mapsto (m_0, \dots, m_{N-1})$ | [`multiset_enum`][combin.combinatorial.multiset_enum], [`multisets`][combin.combinatorial.multisets] |
+| **Rank** | $\left(\!\binom{X}{k}\!\right) \to \{0, \dots, N - 1\}$ | [`multiset_rank`][combin.combinatorial.multiset_rank] |
+| **Unrank** | $\{0, \dots, N - 1\} \to \left(\!\binom{X}{k}\!\right)$ | [`multiset_unrank`][combin.combinatorial.multiset_unrank] |
+| **Successor** | $(m, r) \mapsto (\operatorname{next}(m), r + 1)$ | [`multiset_successor`][combin.combinatorial.multiset_successor] |
+| **Validate** | $m \mapsto [m \in \left(\!\binom{X}{k}\!\right)]$ | [`multiset_check`][combin.combinatorial.multiset_check] |
+| **Canonicalize** | $m \mapsto \operatorname{sort}(m)$ | `multiset_rank(..., is_sorted=False)` |
+
+=== "Lexicographical"
+
+    ```python exec="true" html="true"
+    from docs._viz import svg_multiset_shift
+
+    print(svg_multiset_shift("lex"))
+    ```
+
+=== "Colexicographical"
+
+    ```python exec="true" html="true"
+    from docs._viz import svg_multiset_shift
+
+    print(svg_multiset_shift("colex"))
+    ```
 
 [^1]: Richard P. Stanley, *Enumerative Combinatorics, Volume 1*, Section 1.2 ("Sets and Multisets"), Cambridge University Press, 2011.

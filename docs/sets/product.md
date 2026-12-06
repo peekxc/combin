@@ -6,45 +6,105 @@ $$
 X_0 \times X_1 \times \dots \times X_{k-1} = \big\{\, (x_0, x_1, \dots, x_{k-1}) \;\big|\; x_i \in X_i \text{ for } 0 \le i < k \,\big\}.
 $$
 
-Indexing each set of size $n_i = \lvert X_i \rvert$ by its 0-based positions $\{0, 1, \dots, n_i - 1\}$ via the [mixed-radix numeral system](https://en.wikipedia.org/wiki/Mixed_radix)[^1] maps all $N = \prod_{i=0}^{k-1} n_i$ tuples bijectively to ranks $r \in \{0, 1, \dots, N - 1\}$ under a chosen order, such as **lexicographical** or **colexicographical** order.
+Identifying each finite factor $X_i$ of size $n_i = \lvert X_i \rvert$ with $\{0, 1, \dots, n_i - 1\}$ turns the product into the integer grid $[0, n_0) \times \dots \times [0, n_{k-1})$ of cardinality $N = \prod_{i=0}^{k-1} n_i$. The [mixed-radix numeral system](https://en.wikipedia.org/wiki/Mixed_radix)[^1] indexes all $N$ tuples by $\{0, 1, \dots, N - 1\}$ under **lexicographical** (`"lex"`), **colexicographical** (`"colex"`), or **reflected mixed-radix Gray** (`"gray"`) order.
 
-```python exec="on" source="above" result="console"
-import numpy as np
-from combin import CartesianProduct, product_to_rank, rank_to_product
+=== "Lexicographical"
 
-# Lazy, indexable CartesianProduct view over arbitrary component sequences
-view = CartesianProduct(["low", "high"], ["R", "G", "B"], ["x", "y"])
-print(f"Total tuples: {len(view)}, rank 0: {view[0]}, rank 7: {view[7]}")
-print("Slice view[2:5]:\n", view[2:5])
+    ```python exec="on" source="above" result="console"
+    from combin import product_rank, product_unrank, products
 
-# Vectorized ranking and unranking on a mixed-radix grid [0, 2) x [0, 3) x [0, 2)
-dims = [2, 3, 2]
-ranks = np.array([0, 1, 4, 8], dtype=np.uint64)
-tuples_lex = rank_to_product(ranks, dims=dims, order="lex")
-print("Unranked tuples:\n", tuples_lex)
-print("Recovered ranks:", product_to_rank(tuples_lex, dims=dims, order="lex"))
-```
+    dims = [2, 3]
+    grid = products(dims, order="lex")
+    print("Tuples on [0, 2) x [0, 3) (lex):\n", grid)
+    print("Ranks:", product_rank(grid, dims=dims, order="lex"))
+    print("Unrank [0, 2, 5]:\n", product_unrank([0, 2, 5], dims, order="lex"))
+    ```
+
+=== "Colexicographical"
+
+    ```python exec="on" source="above" result="console"
+    from combin import product_rank, product_unrank, products
+
+    dims = [2, 3]
+    grid = products(dims, order="colex")
+    print("Tuples on [0, 2) x [0, 3) (colex):\n", grid)
+    print("Ranks:", product_rank(grid, dims=dims, order="colex"))
+    print("Unrank [0, 2, 5]:\n", product_unrank([0, 2, 5], dims, order="colex"))
+    ```
+
+=== "Gray"
+
+    ```python exec="on" source="above" result="console"
+    from combin import product_rank, product_unrank, products
+
+    dims = [2, 3]
+    grid = products(dims, order="gray")
+    print("Tuples on [0, 2) x [0, 3) (Gray, L1 step = 1):\n", grid)
+    print("Ranks:", product_rank(grid, dims=dims, order="gray"))
+    print("Unrank [0, 2, 5]:\n", product_unrank([0, 2, 5], dims, order="gray"))
+    ```
+
+=== "Views"
+
+    ```python exec="on" source="above" result="console"
+    from combin import CartesianProduct
+
+    view = CartesianProduct(["low", "high"], ["R", "G", "B"], ["x", "y"])
+    print(f"Total tuples: {len(view)}, rank 0: {view[0]}, rank 7: {view[7]}")
+    print("Slice view[2:5]:\n", view[2:5])
+    ```
 
 Cartesian products and mixed-radix indexing underpin [multi-dimensional array addressing](https://en.wikipedia.org/wiki/Row-_and_column-major_order), [factorial design of experiments](https://en.wikipedia.org/wiki/Factorial_experiment), hyperparameter grid search, and mechanical odometer counters.
 
-## Mixed-Radix Ranking and Unranking
+## Mixed-Radix Ranking and Gray Order
 
-In a mixed-radix number system with bounds $d = (n_0, n_1, \dots, n_{k-1}) \in \mathbb{N}_{\ge 1}^k$, each coordinate $x_i \in \{0, \dots, n_i - 1\}$ acts as a digit with radix $n_i$ and positional stride $S_i$[^1], realizing the [enumerated set abstraction](../index.md#enumerated-set-abstraction) over product spaces:
+In a mixed-radix number system with bounds $d = (n_0, n_1, \dots, n_{k-1}) \in \mathbb{N}_{\ge 1}^k$, each coordinate $x_i \in \{0, \dots, n_i - 1\}$ acts as a digit with radix $n_i$ and positional stride $S_i$[^1], realizing the [indexed family abstraction](../index.md#indexed-family-abstraction) over product spaces:
 
 $$
 \begin{aligned}
 N &= \lvert \mathcal{P}(d) \rvert = \prod_{i=0}^{k-1} n_i && \text{(product cardinality)} \\
 \operatorname{rank}_{\text{lex}}(x; d) &= \sum_{i=0}^{k-1} x_i \prod_{m=i+1}^{k-1} n_m && \text{(lex / row-major rank)} \\
 \operatorname{rank}_{\text{colex}}(x; d) &= \sum_{i=0}^{k-1} x_i \prod_{m=0}^{i-1} n_m && \text{(colex / column-major rank)} \\
-x_i &= \left\lfloor \frac{r}{S_i} \right\rfloor \bmod n_i && \text{(mixed-radix digit extraction)}
+g_i &= \begin{cases} x_i, & q_i \text{ even}, \\ (n_i - 1) - x_i, & q_i \text{ odd}, \end{cases} \quad q_i = \left\lfloor \frac{r}{\prod_{m=i}^{k-1} n_m} \right\rfloor && \text{(reflected mixed-radix Gray)}
 \end{aligned}
 $$
 
-The cardinality $N$ and domain membership $0 \le x_i < n_i$ are checked by [`product_count`][combin.product.product_count] and [`product_check`][combin.product.product_check]. Under `order="lex"` ([`product_rank_lex`][combin.product.product_rank_lex], [`product_unrank_lex`][combin.product.product_unrank_lex]), the rightmost coordinate $x_{k-1}$ varies fastest with unit stride $S_{k-1} = 1$; under `order="colex"` ([`product_rank_colex`][combin.product.product_rank_colex], [`product_unrank_colex`][combin.product.product_unrank_colex]), the leftmost coordinate $x_0$ has unit stride $S_0 = 1$. Both orders are unified under [`product_to_rank`][combin.product.product_to_rank], [`rank_to_product`][combin.product.rank_to_product], [`product_successor`][combin.product.product_successor], and [`products`][combin.product.products].
+| Name | Operation | Function |
+| :--- | :--- | :--- |
+| **Count** | $\mathcal{P}(d) \mapsto \prod_{i=0}^{k-1} n_i$ | [`product_count`][combin.product.product_count] |
+| **Enumerate** | $\mathcal{P}(d) \mapsto (x_0, \dots, x_{N-1})$ | [`product_enum`][combin.product.product_enum], [`products`][combin.product.products], [`CartesianProduct`][combin.product.CartesianProduct] |
+| **Rank** | $\mathcal{P}(d) \to \{0, \dots, N - 1\}$ | [`product_rank`][combin.product.product_rank] |
+| **Unrank** | $\{0, \dots, N - 1\} \to \mathcal{P}(d)$ | [`product_unrank`][combin.product.product_unrank] |
+| **Successor** | $(x, r) \mapsto (\operatorname{next}(x), r + 1)$ | [`product_successor`][combin.product.product_successor] |
+| **Validate** | $x \mapsto [x \in \mathcal{P}(d)]$ | [`product_check`][combin.product.product_check] |
+
+=== "Lexicographical"
+
+    ```python exec="true" html="true"
+    from docs._viz import svg_product_grid
+
+    print(svg_product_grid("lex", dims=(3, 4)))
+    ```
+
+=== "Colexicographical"
+
+    ```python exec="true" html="true"
+    from docs._viz import svg_product_grid
+
+    print(svg_product_grid("colex", dims=(3, 4)))
+    ```
+
+=== "Gray"
+
+    ```python exec="true" html="true"
+    from docs._viz import svg_product_grid
+
+    print(svg_product_grid("gray", dims=(3, 4)))
+    ```
 
 ## Homogeneous Grids and Batched Iteration
 
-When all factor sets are identical ($X_0 = \dots = X_{k-1} = X$), passing `repeat=k` to [`CartesianProduct`][combin.product.CartesianProduct] or [`products`][combin.product.products] constructs the homogeneous $k$-fold power $X^k$ ($k$-tuples with replacement, of cardinality $n^k$) without duplicating the input sequence in memory:
+When all factor sets are identical ($X_0 = \dots = X_{k-1} = X$), passing `repeat=k` to `CartesianProduct` or `products` constructs the homogeneous $k$-fold power $X^k$ ($k$-tuples with replacement, of cardinality $n^k$) without duplicating the input sequence in memory:
 
 ```python exec="on" source="above" result="console"
 from combin import CartesianProduct

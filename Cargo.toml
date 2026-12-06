@@ -2,8 +2,19 @@
 resolver = "2"
 members = [
     "crates/combin-core",
+    "crates/combin-hash",
+    "crates/combin-conn",
     "crates/combin-py",
+    "crates/combin-wasm",
 ]
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
 [workspace.package]
 version = "0.2.0"

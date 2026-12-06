@@ -1,0 +1,57 @@
+<svg viewBox="{{ viewbox }}" role="img" aria-label="{{ label }}" xmlns="http://www.w3.org/2000/svg">
+{% if show_backdrop -%}
+<circle cx="170" cy="177" r="131" fill="#d4e5df"/>
+<circle cx="170" cy="177" r="111" fill="none" stroke="#b3d0c5" stroke-dasharray="4 8"/>
+{% endif -%}
+<ellipse cx="170" cy="349" rx="102" ry="13" fill="#b6ccc5"/>
+<g stroke="#26343b" stroke-width="3" stroke-linejoin="round">
+<path d="m124 262 44 1-6 65h-39Z" fill="#424d55"/><path d="m172 263 44-1 1 66h-39Z" fill="#424d55"/>
+<path d="M124 318h38v23h-53q-3-15 15-23Z" fill="#8b6043"/><path d="M178 318h39q18 8 15 23h-54Z" fill="#8b6043"/>
+<path d="M135 182q-23-3-33 17l-17 48 27 10 27-47Z" fill="{{ coat_fill }}"/>
+<path d="M205 182q23-3 33 17l17 48-27 10-27-47Z" fill="{{ coat_fill }}"/>
+<path d="m85 244 25 10-4 13q-5 14-18 6-13-9-3-29Z" fill="{{ skin_fill }}"/>
+<path d="m255 244-25 10 4 13q5 14 18 6 13-9 3-29Z" fill="{{ skin_fill }}"/>
+<path d="M137 182h66q16 12 18 34l8 72q-28 11-59 11t-59-11l8-72q2-22 18-34Z" fill="{{ coat_fill }}"/>
+<path d="M170 190v100" stroke="#26343b" stroke-opacity=".4"/>
+<path d="m137 182 33 28 33-28" fill="#e2dfc9"/>
+<path d="M115 251h110v17H115Z" fill="#805b45"/>
+<rect x="159" y="249" width="22" height="21" rx="3" fill="#eccb81"/>
+<path d="M166 255h9v9h-9Z" fill="#805b45" stroke-width="1"/>
+<path d="M153 157h34v28q-17 13-34 0Z" fill="{{ skin_fill }}"/>
+<circle cx="111" cy="131" r="12" fill="{{ skin_fill }}"/><circle cx="229" cy="131" r="12" fill="{{ skin_fill }}"/>
+<rect x="110" y="77" width="120" height="101" rx="45" fill="{{ skin_fill }}"/>
+<g fill="#26343b" stroke="none"><ellipse cx="145" cy="132" rx="4" ry="5"/><ellipse cx="195" cy="132" rx="4" ry="5"/></g>
+<path d="M161 151q9 9 18 0" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M135 119q9-4 18 0m34 0q9-4 18 0" fill="none" stroke-width="2.3" stroke-linecap="round"/>
+{% if hair == "crop" -%}
+<path d="M111 117q-12-39 12-52 18-26 58-16 58 5 50 68l-14-20q-42 9-79-8Z" fill="#47362f"/>
+{% elif hair == "sweep" -%}
+<path d="M109 120q-13-43 14-62 34-23 77-10l-7 7q37 11 40 62l-14-11q-7-17-15-25-26 29-71 17Z" fill="#77513b"/>
+{% elif hair == "curls" -%}
+<path d="M109 119q-10-10-5-24-14-15 3-30-2-22 20-22 14-18 33-7 20-13 36 2 26-6 33 17 20 9 13 30 8 19-12 34l-11-20q-17 9-30-1-22 14-43-2-18 11-24-2Z" fill="#564339"/>
+{% endif -%}
+{% if "glasses" in accessories -%}
+<g fill="none" stroke="#34434b" stroke-width="3"><rect x="128" y="120" width="33" height="24" rx="8"/><rect x="179" y="120" width="33" height="24" rx="8"/><path d="M161 129q9-5 18 0m-51 1-16-4m100 4 16-4"/></g>
+{% endif -%}
+{% if "scarf" in accessories -%}
+<g fill="#c66b59" stroke="#743f39"><path d="m156 192 38 4-4 49-13-5-13 8Z"/><path d="M133 177q37 16 74 0l-3 22q-34 12-68 0Z"/></g>
+{% endif -%}
+{% if "satchel" in accessories -%}
+<g><path d="m132 188 70 91" fill="none" stroke="#5d4235" stroke-width="9"/><rect x="190" y="263" width="45" height="40" rx="9" fill="#ae7851"/><path d="M190 274q22 13 45 0v-3q0-8-8-8h-29q-8 0-8 8Z" fill="#c69265"/><circle cx="213" cy="279" r="3" fill="#f4ce81" stroke-width="1"/></g>
+{% endif -%}
+{% if "pin" in accessories -%}
+<path d="m211 213 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1Z" fill="#f5ce74" stroke="#805e32" stroke-width="1.5"/>
+{% endif -%}
+</g>
+<g>
+<circle cx="139" cy="222" r="13" fill="#f7f5e7" stroke="#26343b" stroke-width="1.5"/>
+<g transform="translate(129 212) scale(0.8333)">{{ skill_icons[0] }}</g>
+<circle cx="165" cy="228" r="12" fill="#f7f5e7" stroke="#26343b" stroke-width="1.5"/>
+<g transform="translate(155 218) scale(0.8333)">{{ skill_icons[1] }}</g>
+</g>
+<g>
+<g transform="translate(118 263)"><rect width="36" height="34" rx="7" fill="#f9f4dd" stroke="#26343b" stroke-width="2"/><g transform="translate(7 6) scale(0.9167)">{{ item_icons[0] }}</g></g>
+<g transform="translate(154 269)"><rect width="36" height="34" rx="7" fill="#f9f4dd" stroke="#26343b" stroke-width="2"/><g transform="translate(7 6) scale(0.9167)">{{ item_icons[1] }}</g></g>
+<g transform="translate(190 263)"><rect width="36" height="34" rx="7" fill="#f9f4dd" stroke="#26343b" stroke-width="2"/><g transform="translate(7 6) scale(0.9167)">{{ item_icons[2] }}</g></g>
+</g>
+</svg>

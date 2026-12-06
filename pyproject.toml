@@ -51,7 +51,7 @@ testpaths = ["tests/unit"]
 addopts = ["-p", "no:anyio", "-p", "no:pastebin", "-p", "no:nose", "-p", "no:doctest"]
 
 [tool.ruff]
-extend-exclude = ["ignore", "examples", "docs/build_docs.py", "docs/usage.md", "README.md", "site", "build"]
+extend-exclude = ["ignore", "examples", "crates", "packages", "docs/build_docs.py", "README.md", "site", "build"]
 
 [tool.pyrefly]
 project-includes = ["src", "tests"]
@@ -64,8 +64,9 @@ name = "Combin module layered DAG"
 type = "layers"
 ignore_imports = ["combin.* -> combin"]
 layers = [
+    "combin.subsets",
     "combin.combinatorial",
-    "combin.balseq | combin.composition | combin.connectivity | combin.graycode | combin.hashing | combin.pairing | combin.partition | combin.permutations | combin.product | combin.special | combin.tree",
+    "combin.balseq | combin.composition | combin.pairing | combin.partition | combin.permutations | combin.product | combin.special | combin.tree",
     "combin.utility",
 ]
 

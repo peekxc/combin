@@ -6,9 +6,10 @@ from combin.pairing import (
     morton_rank,
     morton_unrank,
     pair_check,
+    pair_enum,
+    pair_rank,
     pair_successor,
-    pair_to_rank,
-    rank_to_pair,
+    pair_unrank,
     rosenberg_strong_rank,
     rosenberg_strong_unrank,
     szudzik_rank,
@@ -28,16 +29,16 @@ def test_pair_check():
 def test_pairing_bijections_and_dispatch():
     ranks = np.arange(2500, dtype=np.uint64)
     for method in ("cantor", "szudzik", "rosenberg_strong", "morton"):
-        pairs = rank_to_pair(ranks, method=method)
+        pairs = pair_unrank(ranks, method=method)
         assert pairs.shape == (2500, 2)
         assert pair_check(pairs, method=method)
-        recovered = pair_to_rank(pairs, method=method)
+        recovered = pair_rank(pairs, method=method)
         assert np.array_equal(recovered, ranks)
 
         # Scalar unrank returns 1D (2,) array
-        single = rank_to_pair(42, method=method)
+        single = pair_unrank(42, method=method)
         assert single.shape == (2,)
-        assert pair_to_rank(single, method=method)[0] == 42
+        assert pair_rank(single, method=method)[0] == 42
 
 
 def test_cantor_known_values():
@@ -67,11 +68,13 @@ def test_morton_2d_z_order_quadrants():
     assert np.array_equal(morton_unrank(np.arange(8)), expected_pairs)
 
 
-def test_pair_successor():
+def test_pair_successor_and_enum():
     for method in ("cantor", "szudzik", "rosenberg_strong", "morton"):
+        enum_pairs = np.vstack(list(pair_enum(method=method, stop=25)))
+        assert np.array_equal(enum_pairs, pair_unrank(np.arange(25), method=method))
         p = np.zeros(2, dtype=np.int64)
         r = -1
         for expected_r in range(25):
             p, r = pair_successor(p, r, method=method)
             assert r == expected_r
-            assert np.array_equal(p, rank_to_pair(expected_r, method=method))
+            assert np.array_equal(p, pair_unrank(expected_r, method=method))

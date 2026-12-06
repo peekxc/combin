@@ -1,12 +1,20 @@
-"""Contains functions for enumerating, ranking, unranking, and checking balanced bracket sequences."""
+"""Contains functions for counting, enumerating, ranking, unranking, and checking balanced bracket sequences."""
 
 # https://cp-algorithms.com/combinatorics/bracket_sequences.html
+
+from collections.abc import Iterator
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from . import _core
-from .utility import rank_1d_or_2d, unrank_scalar_or_1d
+from .utility import (
+    _IndexedArrayView,
+    ensure,
+    enum_ranks,
+    rank_1d_or_2d,
+    unrank_scalar_or_1d,
+)
 
 
 def mountain(n: int, x: int, y: int) -> int:
@@ -22,7 +30,7 @@ def mountain(n: int, x: int, y: int) -> int:
     Returns:
         Number of valid path completions from `(x, y)` to `(2n, 0)`.
     """
-    return int(_core.mountain(int(n), int(x), int(y)))
+    return _core.mountain(n, x, y)
 
 
 def bal_seq_check(t: ArrayLike, n: int | None = None) -> bool:
@@ -42,11 +50,13 @@ def bal_seq_check(t: ArrayLike, n: int | None = None) -> bool:
     if n is None:
         if arr.size < 2 or arr.size % 2 != 0:
             return False
-        n = int(arr.size // 2)
-    return _core.bal_seq_check(arr.tolist(), int(n))
+        n_val = arr.size // 2
+    else:
+        n_val = n
+    return _core.bal_seq_check(arr.tolist(), n_val)
 
 
-def bal_seq_enum(n: int) -> int:
+def bal_seq_count(n: int) -> int:
     r"""Return the number of balanced sequences of order `n` (the `n`-th Catalan number).
 
     This function computes $C_n = \frac{1}{n + 1}\binom{2n}{n}$.
@@ -57,7 +67,7 @@ def bal_seq_enum(n: int) -> int:
     Returns:
         Integer Catalan count $C_n$.
     """
-    return int(_core.bal_seq_enum(int(n)))
+    return _core.bal_seq_count(n)
 
 
 def bal_seq_rank(t: ArrayLike, n: int | None = None) -> int | NDArray[np.uint64]:
@@ -74,8 +84,8 @@ def bal_seq_rank(t: ArrayLike, n: int | None = None) -> int | NDArray[np.uint64]
     """
     arr = np.asarray(t, dtype=np.int64)
     width = arr.size if arr.ndim <= 1 else arr.shape[1]
-    n_val = int(width // 2) if n is None else int(n)
-    return rank_1d_or_2d(arr, lambda row: _core.bal_seq_rank(row, n_val))
+    n_val = width // 2 if n is None else n
+    return rank_1d_or_2d(arr, lambda batch: _core.bal_seq_rank_batch(batch, n_val))
 
 
 def bal_seq_unrank(rank: ArrayLike, n: int) -> NDArray[np.int64]:
@@ -90,14 +100,11 @@ def bal_seq_unrank(rank: ArrayLike, n: int) -> NDArray[np.int64]:
     Returns:
         Array of shape `(2n,)` for a scalar rank or `(m, 2n)` for a 1D array of `m` ranks.
     """
-    n_val = int(n)
-    return unrank_scalar_or_1d(
-        rank, 2 * n_val, lambda r: _core.bal_seq_unrank(r, n_val)
-    )
+    return unrank_scalar_or_1d(rank, lambda r: _core.bal_seq_unrank_batch(r, n))
 
 
 def bal_seq_successor(
-    t: ArrayLike, rank: int, n: int | None = None
+    t: ArrayLike, rank: int = 0, n: int | None = None
 ) -> tuple[NDArray[np.int64], int]:
     """Compute the lexicographical successor of a balanced sequence of order `n` and its rank.
 
@@ -113,6 +120,73 @@ def bal_seq_successor(
         Tuple `(next_sequence, next_rank)`.
     """
     arr = np.asarray(t, dtype=np.int64).ravel()
-    n_val = int(arr.size // 2) if n is None else int(n)
-    next_arr, next_rank = _core.bal_seq_successor(arr.tolist(), n_val, int(rank))
-    return next_arr, int(next_rank)
+    n_val = arr.size // 2 if n is None else n
+    return _core.bal_seq_successor(arr.tolist(), n_val, rank)
+
+
+def bal_seqs(n: int) -> NDArray[np.int64]:
+    """Generate all `C_n` balanced binary sequences of order `n` as a `(C_n, 2n)` array.
+
+    Args:
+        n: Number of bracket pairs.
+
+    Returns:
+        Array of shape `(C_n, 2n)` in lexicographical order.
+    """
+    return _core.bal_seqs(n)
+
+
+def bal_seq_enum(n: int) -> Iterator[NDArray[np.int64]]:
+    """Enumerate all `C_n` balanced binary sequences of order `n` lazily as a generator.
+
+    Args:
+        n: Number of bracket pairs.
+
+    Yields:
+        1D `int64` arrays of shape `(2n,)`.
+    """
+    return enum_ranks(bal_seq_count(n), lambda r: bal_seq_unrank(r, n=n))
+
+
+class BalancedSequences(_IndexedArrayView):
+    """Lazy indexed view over balanced binary (Dyck-path) sequences of order `n`.
+
+    This class represents all $C_n = \\frac{1}{n + 1}\\binom{2n}{n}$ balanced binary sequences of
+    length `2n` in lexicographical order, implementing
+    [IndexedFamily][combin.utility.IndexedFamily].
+
+    Args:
+        n: Number of bracket pairs (`n >= 1`).
+        batch_size: Default number of sequences yielded per chunk in `.batched()`.
+    """
+
+    def __init__(self, n: int, batch_size: int = 1024):
+        ensure(n >= 1, "n must be at least 1")
+        self.n = n
+        self._init_view(
+            total=bal_seq_count(n),
+            width=2 * n,
+            batch_size=batch_size,
+            is_index_space=True,
+        )
+
+    def __repr__(self) -> str:
+        return f"BalancedSequences(n={self.n})"
+
+    def _all_indices(self) -> NDArray[np.int64]:
+        return bal_seqs(self.n)
+
+    def _unrank_indices(self, ranks: NDArray[np.uint64]) -> NDArray[np.int64]:
+        return bal_seq_unrank(ranks, n=self.n)
+
+    def _rank_indices(self, idx_2d: NDArray[np.int64]) -> NDArray[np.uint64]:
+        return np.atleast_1d(
+            np.asarray(bal_seq_rank(idx_2d, n=self.n), dtype=np.uint64)
+        )
+
+    def _check_indices(self, idx_2d: NDArray[np.int64]) -> bool:
+        binary = bool(np.all((idx_2d == 0) | (idx_2d == 1)))
+        if not binary:
+            return False
+        heights = np.cumsum(1 - 2 * idx_2d, axis=1)
+        return bool(np.all(heights >= 0) and np.all(heights[:, -1] == 0))
