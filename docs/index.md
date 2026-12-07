@@ -178,7 +178,7 @@ Create a lazy, indexable view or rank and unrank NumPy arrays directly in Rust a
 
 ## Design
 
-`combin` targets the **practical vectorized regime** of scientific computing—moderate ground sets ($n \le 10^4$) and small tuple widths ($k \le 10$) where every rank fits in a word-aligned 64-bit integer. Its design sits between two familiar toolsets:
+`combin` targets the **practical vectorized regime** of scientific computing—moderate ground sets ($n \le 10^4$) and small tuple widths ($k \le 10$) where every rank fits in a 64-bit integer. Its design sits between two familiar toolsets:
 
 - Unlike Python _generators_ (`itertools`), which yield boxed tuples one at a time without random access, `combin` provides _sequence_-style views and a pure-Rust core, running batch kernels GIL-free over contiguous NumPy arrays.
 - Unlike _computer algebra systems_ ([SymPy](https://www.sympy.org/en/index.html), [Sage](https://www.sagemath.org/), [Mathematica](https://www.wolfram.com/mathematica/)), which prioritize symbolic generality and arbitrary-precision integers, `combin` commits to fixed-width arithmetic for native array throughput.
