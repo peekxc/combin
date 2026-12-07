@@ -63,11 +63,11 @@ Over a ground set of $n$ labeled elements $\{0, 1, \dots, n - 1\}$, each subset 
     print("Batch shapes:", [b.shape for b in view.batched()])
     ```
 
-Power-set enumeration arises in [subset-sum](https://en.wikipedia.org/wiki/Subset_sum_problem) and exact branch-and-bound search, [Boolean function](https://en.wikipedia.org/wiki/Boolean_function) truth tables, [Karnaugh maps](https://en.wikipedia.org/wiki/Karnaugh_map), and [rotary encoders](https://en.wikipedia.org/wiki/Rotary_encoder) where single-bit transitions eliminate transient false states[^1].
+Power-set enumeration arises in subset-sum and exact branch-and-bound search, Boolean function truth tables, Karnaugh maps, and [rotary encoders](https://en.wikipedia.org/wiki/Rotary_encoder) where single-bit transitions eliminate transient false states[^1].
 
 ## Binary Indicator Representations and Orderings
 
-Because $\{0, 1\}^n$ is the homogeneous binary [Cartesian product](product.md) $[0, 2)^n$ and simultaneously the disjoint union of $k$-combinations $\bigcup_{k=0}^n \binom{[n]}{k}$, `combin.subsets` realizes the [indexed family abstraction](../index.md#indexed-family-abstraction) over $\mathcal{P}(X)$ by delegating directly to the underlying product and combination kernels[^1]:
+Because $\{0, 1\}^n$ is the homogeneous binary [Cartesian product](product.md) $[0, 2)^n$ and simultaneously the disjoint union of $k$-combinations $\bigcup_{k=0}^n \binom{[n]}{k}$, `combin.subsets` realizes the [indexed family abstraction](index.md#indexed-family-abstraction) over $\mathcal{P}(X)$ by delegating directly to the underlying product and combination kernels[^1]:
 
 $$
 \begin{aligned}

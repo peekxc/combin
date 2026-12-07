@@ -25,6 +25,28 @@ const fn build_pascal() -> [[u64; MAX_PASCAL_N + 1]; MAX_PASCAL_N + 1] {
     table
 }
 
+/// Fast 64-bit closed-form evaluation for small `k` without 128-bit division.
+///
+/// Every `Some` branch is strictly overflow-free in `u64` (exact thresholds:
+/// `nu <= 4_294_967_296` for `nu * (nu - 1)`, `nu <= 6_074_001_000` for `C(nu, 2)`,
+/// `nu <= 3_329_022` for `C(nu, 2) * (nu - 2)`, and `nu <= 77_937` for `C(nu, 2) * (nu - 2) * (nu - 3)`).
+#[inline(always)]
+fn binom_small_u64(nu: u64, ku: u64) -> Option<u64> {
+    match ku {
+        0 => Some(1),
+        1 => Some(nu),
+        2 if nu <= 4_294_967_296 => Some((nu * (nu - 1)) >> 1),
+        2 if nu <= 6_074_001_000 => Some(if nu & 1 == 0 {
+            (nu >> 1) * (nu - 1)
+        } else {
+            nu * ((nu - 1) >> 1)
+        }),
+        3 if nu <= 3_329_022 => Some((((nu * (nu - 1)) >> 1) * (nu - 2)) / 3),
+        4 if nu <= 77_937 => Some((((nu * (nu - 1)) >> 1) * ((nu - 2) * (nu - 3))) / 12),
+        _ => None,
+    }
+}
+
 /// Computes the exact binomial coefficient `C(n, k)` in `u64` with overflow detection.
 ///
 /// Negative inputs or `k > n` return `Ok(0)`.
@@ -35,11 +57,8 @@ pub fn binom_checked(n: i64, k: i64) -> Result<u64, CombinError> {
     }
     let nu = n as u64;
     let ku = (k as u64).min(nu - (k as u64));
-    if ku == 0 {
-        return Ok(1);
-    }
-    if ku == 1 {
-        return Ok(nu);
+    if let Some(val) = binom_small_u64(nu, ku) {
+        return Ok(val);
     }
     if nu <= MAX_PASCAL_N as u64 {
         return Ok(PASCAL_TABLE[nu as usize][ku as usize]);
@@ -72,11 +91,8 @@ pub fn binom_u64(n: i64, k: i64) -> u64 {
     }
     let nu = n as u64;
     let ku = (k as u64).min(nu - (k as u64));
-    if ku == 0 {
-        return 1;
-    }
-    if ku == 1 {
-        return nu;
+    if let Some(val) = binom_small_u64(nu, ku) {
+        return val;
     }
     if nu <= MAX_PASCAL_N as u64 {
         return PASCAL_TABLE[nu as usize][ku as usize];
@@ -237,5 +253,25 @@ mod tests {
         assert_eq!(binom_checked(n_big, 2).unwrap(), expected_c2);
         assert_eq!(binom_u64(n_big, 2), expected_c2);
         assert!(binom_checked(n_big, 3).is_err());
+
+        // Fast-path threshold boundary tests for k = 2, 3, 4
+        for &(n, k) in &[
+            (4_294_967_296i64, 2i64),
+            (4_294_967_297, 2),
+            (6_074_001_000, 2),
+            (3_329_022, 3),
+            (3_329_023, 3),
+            (4_801_280, 3),
+            (77_937, 4),
+            (77_938, 4),
+            (145_056, 4),
+        ] {
+            let expected = binom_num_integer(n, k).unwrap();
+            assert_eq!(binom_checked(n, k).unwrap(), expected);
+            assert_eq!(binom_u64(n, k), expected);
+        }
+        assert!(binom_checked(6_074_001_001, 2).is_err());
+        assert!(binom_checked(4_801_281, 3).is_err());
+        assert!(binom_checked(145_057, 4).is_err());
     }
 }

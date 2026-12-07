@@ -20,7 +20,7 @@ from docs._viz_apps import (
     svg_rank_sampling,
     svg_triangle_areas,
 )
-from docs._viz_character import svg_character_trio
+from docs._viz_character import svg_character_trio, svg_encounter_preview
 from docs._viz_sets import (
     svg_dyck_paths,
     svg_partitions_young,
@@ -75,24 +75,22 @@ def _render_mosaic(
 
 
 def _render_cards(cards: list[tuple[str, str, str, str]]) -> str:
-    """Render the wider card grid used for Application guides."""
+    """Render a compact hover-labeled card grid for Application guides."""
     parts = ['<div class="combin-gallery-grid">']
     for title, tag, href, raw_svg in cards:
         inner_svg = _extract_svg(raw_svg)
         parts.append(
-            f'<a class="combin-gallery-card" href="{href}">'
+            f'<a class="combin-gallery-card" href="{href}" '
+            f'title="{title} ({tag})" aria-label="{title}">'
             f'<div class="combin-gallery-thumb">{inner_svg}</div>'
-            f'<div class="combin-gallery-meta">'
-            f'<span class="combin-gallery-title">{title}</span>'
-            f'<span class="combin-gallery-tag">{tag}</span>'
-            f"</div></a>"
+            f"</a>"
         )
     parts.append("</div>")
     return "".join(parts)
 
 
 def gallery_families_mosaic(svg_comb_matrices_fn, svg_pairing_grid_fn) -> str:
-    """Render all 13 Indexed Families and Specializations as a tight zoomed square mosaic."""
+    """Render 12 Indexed Families and Extensions as a tight 2x6 square mosaic."""
     lex_p = combs(5, 2, order="lex")
     colex_p = combs(5, 2, order="colex")
     yy, xx = np.meshgrid(np.arange(6), np.arange(6), indexing="ij")
@@ -188,7 +186,7 @@ def gallery_families_mosaic(svg_comb_matrices_fn, svg_pairing_grid_fn) -> str:
 
 
 def gallery_applications(svg_rips_complex_fn) -> str:
-    """Render the Applications gallery grid (4 wider cards)."""
+    """Render the Applications gallery grid (5 compact cards matching nav order)."""
     rng = np.random.default_rng(7)
     n_ring = 36
     theta = np.linspace(0.0, 2.0 * np.pi, n_ring, endpoint=False)
@@ -233,12 +231,26 @@ def gallery_applications(svg_rips_complex_fn) -> str:
     t_faces = comb_boundary_ranks(t_all, 3, order="colex")
     t_rk = t_all[np.all(np.isin(t_faces, e_rk), axis=1)]
     t_vis = comb_unrank(t_rk, k=3, order="colex")
+    rips_card_svg = _extract_svg(
+        svg_rips_complex_fn(pts_rips, eps, e_vis, t_vis),
+        crop=(12, 52, 588, 338),
+    )
 
     rng_s = np.random.default_rng(42)
     s_ranks = rng_s.choice(comb_count(50, 5), size=6, replace=False).astype(np.uint64)
     s_combs = comb_unrank(s_ranks, k=5, order="colex")
+    samp_card_svg = _extract_svg(
+        svg_rank_sampling(50, 5, s_ranks, s_combs),
+        crop=(14, 32, 612, 146),
+    )
 
     cards = [
+        (
+            "Sampling",
+            "O(B·k)",
+            "applications/random_sampling/",
+            samp_card_svg,
+        ),
         (
             "Vectorizing Loops",
             "1D ufuncs",
@@ -249,19 +261,19 @@ def gallery_applications(svg_rips_complex_fn) -> str:
             "Simplicial Operators",
             "VR_ε(X)",
             "applications/sparse_complexes/",
-            svg_rips_complex_fn(pts_rips, eps, e_vis, t_vis),
+            rips_card_svg,
         ),
         (
-            "Sampling",
-            "O(B·k)",
-            "applications/random_sampling/",
-            svg_rank_sampling(50, 5, s_ranks, s_combs),
-        ),
-        (
-            "Character Index",
+            "RPG 1: Characters",
             "WASM",
             "applications/character_creator/",
             svg_character_trio(),
+        ),
+        (
+            "RPG 2: Encounters",
+            "WASM",
+            "applications/encounter_builder/",
+            svg_encounter_preview(),
         ),
     ]
     return _render_cards(cards)

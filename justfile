@@ -1,14 +1,17 @@
 set shell := ["sh", "-euc"]
+set windows-shell := ["bash", "-euc"]
 set positional-arguments
 set ignore-comments
 
 proj_dir := env("UV_PROJECT", justfile_dir())
 venv := env("UV_PROJECT_ENVIRONMENT", proj_dir / ".venv")
+venv_bin := if os_family() == "windows" { venv / "Scripts" } else { venv / "bin" }
+path_sep := if os_family() == "windows" { ";" } else { ":" }
 lock_flag := if path_exists(proj_dir / "uv.lock") == "true" { "--frozen" } else { "" }
 export VIRTUAL_ENV := venv
-export UV_TOOL_DIR := env("UV_TOOL_DIR", "/tmp/uv-tools")
-export PYTHONPATH := proj_dir / "src:" + proj_dir
-export PATH := venv / "bin:" + env("PATH")
+export UV_TOOL_DIR := env("UV_TOOL_DIR", if os_family() == "windows" { env("TEMP", ".") / "uv-tools" } else { "/tmp/uv-tools" })
+export PYTHONPATH := proj_dir / "src" + path_sep + proj_dir
+export PATH := venv_bin + path_sep + env("PATH")
 
 src := "src"
 
@@ -96,6 +99,10 @@ build *args:
 setup:
     uv sync --all-groups
 
+# Install runtime and test dependencies without dev/docs tooling (for CI test matrix)
+setup-test:
+    uv sync --no-dev --group test --no-install-project
+
 
 ## https://docs.gitlab.com/ci/jobs/job_logs/#create-custom-collapsible-sections
 alias section_start := section-start
@@ -154,9 +161,17 @@ wasm-build:
     cargo build -p combin-wasm --target wasm32-unknown-unknown --profile wasm-release
     wasm-bindgen --target web --out-dir packages/combin/wasm target/wasm32-unknown-unknown/wasm-release/combin_wasm.wasm
 
+# Install JavaScript/TypeScript tooling dependencies for packages/combin
+js-setup:
+    pnpm --dir packages/combin install --frozen-lockfile
+
 # Type-check and compile the universal TypeScript npm package into packages/combin/dist
 js-build: wasm-build
-    tsc -p packages/combin/tsconfig.json
+    @if [ -x packages/combin/node_modules/.bin/tsc ]; then \
+        packages/combin/node_modules/.bin/tsc -p packages/combin/tsconfig.json; \
+    else \
+        tsc -p packages/combin/tsconfig.json; \
+    fi
 
 # Run the Node.js / WebAssembly invariant test suite
 js-test: js-build
@@ -169,3 +184,177 @@ js-docs: wasm-build
 
 # Run all WebAssembly and TypeScript build, typecheck, docs, and test gates
 wasm-check: js-test js-docs
+
+## Release & distribution recipes
+
+# Verify package versions match across pyproject.toml, Cargo.toml, and packages/combin/package.json
+version-check expected="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    uv run --no-project python - "$1" <<'PY'
+    import json, pathlib, sys, tomllib
+
+    expected = sys.argv[1].removeprefix("v")
+    py_ver = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"]
+    rs_ver = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+    js_ver = json.loads(pathlib.Path("packages/combin/package.json").read_text())["version"]
+
+    versions = {
+        "pyproject.toml": py_ver,
+        "Cargo.toml": rs_ver,
+        "packages/combin/package.json": js_ver,
+    }
+    if len(set(versions.values())) != 1:
+        sys.exit(f"Version mismatch across manifests: {versions}")
+    if expected and py_ver != expected:
+        sys.exit(f"Expected version {expected!r}, but manifests declare {py_ver!r}")
+    print(f"All package manifests match version {py_ver}")
+    PY
+
+# Validate built wheel and sdist metadata with twine
+dist-check dir="dist":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    files=("$1"/*.whl "$1"/*.tar.gz)
+    if [ "${#files[@]}" -eq 0 ]; then
+        echo "Error: no .whl or .tar.gz distributions found in '$1'" >&2
+        exit 1
+    fi
+    just probe twine check --strict "${files[@]}"
+
+# Smoke-test a built wheel or sdist in an isolated environment (verifies installed package, not src/)
+test-wheel artifact python="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    unset VIRTUAL_ENV
+    py_args=()
+    if [ -n "${2:-}" ]; then
+        py_args=(--python "$2")
+    fi
+    PYTHONPATH="" uv run --isolated --no-project ${py_args[@]+"${py_args[@]}"} --with "$1" --with pytest \
+        python -c "import pathlib, combin, combin._core; p = pathlib.Path(combin.__file__).resolve(); src = pathlib.Path('src').resolve(); assert not p.is_relative_to(src), f'Loaded from source tree: {p}'; print(f'Verified artifact: {combin.__name__} {combin.__version__} ({p})')"
+    PYTHONPATH="{{proj_dir}}" uv run --isolated --no-project ${py_args[@]+"${py_args[@]}"} --with "$1" --with pytest \
+        pytest tests/unit
+
+# Verify versions and git cleanliness, create annotated tag v<version>, and push to trigger GitHub Release
+release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ver="${1#v}"
+    tag="v${ver}"
+    just version-check "$ver"
+    if [ -n "$(git status --porcelain)" ]; then
+        echo "Error: working tree is not clean. Commit or stash changes before releasing." >&2
+        exit 1
+    fi
+    if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+        echo "Error: tag ${tag} already exists locally." >&2
+        exit 1
+    fi
+    git tag -a "$tag" -m "Release ${tag}"
+    git push origin "$tag"
+    echo "Pushed ${tag}. Monitor the GitHub Release workflow at https://github.com/peekxc/combin/actions/workflows/release.yml"
+
+# Download and SHA256-verify wheels and sdist from a GitHub Release
+download-release version dir="dist":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ver="${1#v}"
+    tag="v${ver}"
+    out="$2"
+    mkdir -p "$out"
+    if command -v gh >/dev/null 2>&1; then
+        gh release download "$tag" --pattern '*.whl' --pattern '*.tar.gz' --pattern 'SHA256SUMS.txt' --dir "$out" --clobber
+    else
+        uv run --no-project python - "$tag" "$out" <<'PY'
+    import json, pathlib, sys, urllib.request
+
+    tag, out_dir = sys.argv[1], pathlib.Path(sys.argv[2])
+    url = f"https://api.github.com/repos/peekxc/combin/releases/tags/{tag}"
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "combin-justfile"})
+    with urllib.request.urlopen(req) as resp:
+        release = json.loads(resp.read().decode())
+    assets = [
+        a for a in release.get("assets", [])
+        if a["name"].endswith((".whl", ".tar.gz")) or a["name"] == "SHA256SUMS.txt"
+    ]
+    if not assets:
+        sys.exit(f"No release artifacts found for tag {tag}")
+    for asset in assets:
+        dest = out_dir / asset["name"]
+        print(f"Downloading {asset['name']}...")
+        urllib.request.urlretrieve(asset["browser_download_url"], dest)
+    PY
+    fi
+    uv run --no-project python - "$out" <<'PY'
+    import hashlib, pathlib, sys
+
+    out_dir = pathlib.Path(sys.argv[1])
+    sums_file = out_dir / "SHA256SUMS.txt"
+    if not sums_file.exists():
+        sys.exit(f"Missing {sums_file}")
+    verified = set()
+    for line in sums_file.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        expected, name = line.split(None, 1)
+        name = name.lstrip("*")
+        target = out_dir / name
+        if not target.exists():
+            sys.exit(f"Missing artifact listed in SHA256SUMS.txt: {name}")
+        actual = hashlib.sha256(target.read_bytes()).hexdigest()
+        if actual != expected:
+            sys.exit(f"Checksum mismatch for {name}: expected {expected}, got {actual}")
+        verified.add(name)
+    present = {p.name for p in out_dir.iterdir() if p.suffix == ".whl" or p.name.endswith(".tar.gz")}
+    if not verified or verified != present:
+        sys.exit(f"SHA256SUMS.txt coverage mismatch: verified={sorted(verified)}, present={sorted(present)}")
+    print(f"Verified SHA256 checksums for {len(verified)} artifacts in {sums_file}")
+    PY
+
+# Manually publish a GitHub Release to PyPI (or TestPyPI) via OIDC Trusted Publishing workflow
+publish-pypi version target="pypi":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ver="${1#v}"
+    tag="v${ver}"
+    target="$2"
+    case "$target" in
+        pypi|testpypi) ;;
+        *) echo "Error: target must be 'pypi' or 'testpypi' (got '${target}')" >&2; exit 1 ;;
+    esac
+    if command -v gh >/dev/null 2>&1; then
+        gh workflow run publish-pypi.yml -f tag="$tag" -f target="$target"
+        echo "Triggered publish-pypi.yml for ${tag} -> ${target}."
+        echo "Track progress: https://github.com/peekxc/combin/actions/workflows/publish-pypi.yml"
+    else
+        echo "GitHub CLI (gh) is not installed." >&2
+        echo "Either:" >&2
+        echo "  1. Install gh ('brew install gh && gh auth login') and re-run: just publish-pypi ${ver} ${target}" >&2
+        echo "  2. Dispatch manually in GitHub Actions: https://github.com/peekxc/combin/actions/workflows/publish-pypi.yml" >&2
+        echo "  3. Publish locally from verified GitHub Release assets: just publish-pypi-local ${ver} ${target}" >&2
+        exit 1
+    fi
+
+# Manually publish a GitHub Release to TestPyPI via OIDC Trusted Publishing workflow
+publish-testpypi version:
+    just publish-pypi "{{version}}" testpypi
+
+# Download verified GitHub Release artifacts and publish directly via uv publish (requires UV_PUBLISH_TOKEN)
+publish-pypi-local version target="pypi":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ver="${1#v}"
+    tag="v${ver}"
+    target="$2"
+    stage="dist/release-${tag}"
+    rm -rf "$stage"
+    just download-release "$ver" "$stage"
+    just dist-check "$stage"
+    case "$target" in
+        pypi) uv publish "$stage"/*.whl "$stage"/*.tar.gz ;;
+        testpypi) uv publish --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple/ "$stage"/*.whl "$stage"/*.tar.gz ;;
+        *) echo "Error: target must be 'pypi' or 'testpypi' (got '${target}')" >&2; exit 1 ;;
+    esac

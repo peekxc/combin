@@ -8,32 +8,45 @@ $$
 
 By [Cayley's formula](https://en.wikipedia.org/wiki/Cayley%27s_formula), there are $n^{n - 2}$ labeled trees on $n \ge 2$ vertices, and positional base-$n$ arithmetic maps all $n^{n-2}$ Prüfer sequences bijectively to lexicographical ranks $r \in \{0, 1, \dots, n^{n-2} - 1\}$.
 
-```python exec="on" source="above" result="console"
-from combin import (
-    pruefer_count,
-    pruefer_rank,
-    pruefer_to_tree,
-    pruefer_unrank,
-    tree_check,
-    tree_to_pruefer,
-)
+=== "Lexicographical"
 
-n = 5
-print(f"Total labeled trees on {n} vertices: {pruefer_count(n)}")
+    ```python exec="on" source="above" result="console"
+    from combin import (
+        pruefer_count,
+        pruefer_rank,
+        pruefer_to_tree,
+        pruefer_unrank,
+        tree_check,
+        tree_to_pruefer,
+    )
 
-# Unrank tree #42 on 5 vertices (0..4) via its 0-based Prüfer code
-code = pruefer_unrank(42, n=5)
-edges = pruefer_to_tree(code)
-print("Prüfer sequence at rank 42:", code, "-> rank:", pruefer_rank(code))
-print("Decoded tree edges (0-based):\n", edges)
-print(f"Valid tree? {tree_check(edges)}, re-encoded: {tree_to_pruefer(edges)}")
-```
+    n = 5
+    print(f"Total labeled trees on {n} vertices: {pruefer_count(n)}")
+
+    # Unrank tree #42 on 5 vertices (0..4) via its 0-based Prüfer code
+    code = pruefer_unrank(42, n=5)
+    edges = pruefer_to_tree(code)
+    print("Prüfer sequence at rank 42:", code, "-> rank:", pruefer_rank(code))
+    print("Decoded tree edges (0-based):\n", edges)
+    print(f"Valid tree? {tree_check(edges)}, encoded: {tree_to_pruefer(edges)}")
+    ```
+
+=== "Views"
+
+    ```python exec="on" source="above" result="console"
+    from combin import PrueferSequences
+
+    view = PrueferSequences(5, batch_size=32)
+    print(f"Total trees: {len(view)}, code #42: {view[42]}")
+    print("Tree #42 edges:\n", view.tree(42))
+    print("Batch shapes:", [b.shape for b in view.batched()])
+    ```
 
 Prüfer sequences provide a constructive bijection between spanning trees of the complete graph $K_n$ and base-$n$ words of length $n - 2$, enabling uniform random tree generation, degree-constrained spanning tree enumeration, and verification of tree invariants in network reliability and phylogenetic modeling[^1].
 
 ## Base-$n$ Ranking and Prüfer–Tree Bijection
 
-Because the space of 0-based Prüfer sequences on $n \ge 3$ vertices is the homogeneous [Cartesian product](../sets/product.md) $[0, n)^{n-2}$, base-$n$ positional numerals implement the [indexed family abstraction](../index.md#indexed-family-abstraction) over labeled trees[^1]:
+Because the space of 0-based Prüfer sequences on $n \ge 3$ vertices is the homogeneous [Cartesian product](../sets/product.md) $[0, n)^{n-2}$, base-$n$ positional numerals implement the [indexed family abstraction](../sets/index.md#indexed-family-abstraction) over labeled trees[^1]:
 
 $$
 \begin{aligned}
@@ -47,7 +60,7 @@ $$
 | Name | Operation | Function |
 | :--- | :--- | :--- |
 | **Count** | $\mathcal{T}_n \mapsto n^{n - 2}$ | [`tree_count`][combin.tree.tree_count], [`pruefer_count`][combin.tree.pruefer_count] |
-| **Enumerate** | $\mathcal{T}_n \mapsto (p_0, \dots, p_{N-1})$ | [`pruefer_enum`][combin.tree.pruefer_enum], [`pruefers`][combin.tree.pruefers] |
+| **Enumerate** | $\mathcal{T}_n \mapsto (p_0, \dots, p_{N-1})$ | [`pruefer_enum`][combin.tree.pruefer_enum], [`pruefers`][combin.tree.pruefers], [`PrueferSequences`][combin.tree.PrueferSequences] |
 | **Rank** | $\{0, \dots, n - 1\}^{n-2} \to \{0, \dots, n^{n-2} - 1\}$ | [`pruefer_rank`][combin.tree.pruefer_rank] |
 | **Unrank** | $\{0, \dots, n^{n-2} - 1\} \to \{0, \dots, n - 1\}^{n-2}$ | [`pruefer_unrank`][combin.tree.pruefer_unrank] |
 | **Successor** | $(p, r) \mapsto (\operatorname{next}(p), r + 1)$ | [`pruefer_successor`][combin.tree.pruefer_successor] |

@@ -5,8 +5,6 @@ See the [Binomial](../specializations/special.md) guide for 64-bit binomial eval
 === "Python"
 
     ::: combin.special
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

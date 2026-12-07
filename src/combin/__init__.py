@@ -135,7 +135,7 @@ from .tree import (
     tree_count,
     tree_to_pruefer,
 )
-from .utility import IndexedFamily
+from .utility import DisjointUnion, IndexedFamily
 
 __all__ = [
     "Arrangements",
@@ -145,6 +145,7 @@ __all__ = [
     "CombinationIterator",
     "Combinations",
     "Compositions",
+    "DisjointUnion",
     "IndexedFamily",
     "Multisets",
     "Partitions",

@@ -6,7 +6,7 @@ $$
 S_X = \big\{\, p : X \to X \;\big|\; p \text{ is bijective} \,\big\}.
 $$
 
-Identifying an $n$-element set $X$ with $\{0, 1, \dots, n - 1\}$ identifies $S_X$ with the [symmetric group](https://en.wikipedia.org/wiki/Symmetric_group) $S_n$, where each permutation is written in one-line notation as $p = (p_0, p_1, \dots, p_{n-1})$ with $p_i = p(i)$. The [factorial number system](https://en.wikipedia.org/wiki/Factorial_number_system) ([*Lehmer code*](https://en.wikipedia.org/wiki/Lehmer_code)) and the [Steinhaus–Johnson–Trotter](https://en.wikipedia.org/wiki/Steinhaus%E2%80%93Johnson%E2%80%93Trotter_algorithm) Gray order[^1] then index $S_n$ bijectively by $\{0, 1, \dots, n! - 1\}$.
+Identifying an $n$-element set $X$ with $\{0, 1, \dots, n - 1\}$ identifies $S_X$ with the symmetric group $S_n$, where each permutation is written in one-line notation as $p = (p_0, p_1, \dots, p_{n-1})$ with $p_i = p(i)$. The factorial number system ([*Lehmer code*](https://en.wikipedia.org/wiki/Lehmer_code)) and the Steinhaus–Johnson–Trotter Gray order[^1] then index $S_n$ bijectively by $\{0, 1, \dots, n! - 1\}$.
 
 === "Lexicographical"
 
@@ -27,18 +27,29 @@ Identifying an $n$-element set $X$ with $\{0, 1, \dots, n - 1\}$ identifies $S_X
     from combin import perm_count, perm_inv, perm_rank, perm_unrank, perms
 
     all_p = perms(3, order="gray")
-    print(f"All 3! = {perm_count(3)} permutations (Gray, adjacent swaps):\n", all_p)
+    print(f"All 3! = {perm_count(3)} permutations (Gray):\n", all_p)
     print("Ranks:", perm_rank(all_p, order="gray"))
 
     p = perm_unrank(4, n=3, order="gray")
     print("Rank 4:", p, "-> inverse:", perm_inv(p))
     ```
 
-Permutations are foundational in group theory, [non-parametric permutation tests](https://en.wikipedia.org/wiki/Permutation_test), sorting network analysis, [matrix determinant expansions](https://en.wikipedia.org/wiki/Leibniz_formula_for_determinants), and combinatorial optimization problems such as the [traveling salesperson problem](https://en.wikipedia.org/wiki/Travelling_salesman_problem) and [quadratic assignment](https://en.wikipedia.org/wiki/Quadratic_assignment_problem). When only $k \le n$ ordered positions are selected without replacement, truncated Lehmer codes generalize directly to [$k$-arrangements](../specializations/arrangements.md).
+=== "Views"
+
+    ```python exec="on" source="above" result="console"
+    from combin import Permutations
+
+    view = Permutations(["a", "b", "c"], batch_size=4, order="gray")
+    print(f"Total: {len(view)}, rank 2: {view[2]}")
+    print("Slice view[1:4]:\n", view[1:4])
+    print("Batch shapes:", [b.shape for b in view.batched()])
+    ```
+
+Permutations are foundational in group theory, non-parametric permutation tests, sorting network analysis, matrix determinant expansions, and combinatorial optimization problems such as the traveling salesperson problem and quadratic assignment. When only $k \le n$ ordered positions are selected without replacement, truncated Lehmer codes generalize directly to [$k$-arrangements](../specializations/arrangements.md).
 
 ## Lehmer Code Ranking and Gray Order
 
-Counting how many smaller values appear to the right of each position $j$ yields the [Lehmer code](../glossary.md#lehmer-code) $l = (l_0, \dots, l_{n-1})$ with $0 \le l_j < n - j$. Its factorial digits realize the [indexed family abstraction](../index.md#indexed-family-abstraction) under `order="lex"`, while alternating insertion sweeps produce the Steinhaus–Johnson–Trotter minimal-change order under `order="gray"`[^1]:
+Counting how many smaller values appear to the right of each position $j$ yields the [Lehmer code](../glossary.md#lehmer-code) $l = (l_0, \dots, l_{n-1})$ with $0 \le l_j < n - j$. Its factorial digits realize the [indexed family abstraction](index.md#indexed-family-abstraction) under `order="lex"`, while alternating insertion sweeps produce the Steinhaus–Johnson–Trotter minimal-change order under `order="gray"`[^1]:
 
 $$
 \begin{aligned}
@@ -52,7 +63,7 @@ $$
 | Name | Operation | Function |
 | :--- | :--- | :--- |
 | **Count** | $S_n \mapsto n!$ | [`perm_count`][combin.permutations.perm_count] |
-| **Enumerate** | $S_n \mapsto (p_0, \dots, p_{N-1})$ | [`perm_enum`][combin.permutations.perm_enum], [`perms`][combin.permutations.perms] |
+| **Enumerate** | $S_n \mapsto (p_0, \dots, p_{N-1})$ | [`perm_enum`][combin.permutations.perm_enum], [`perms`][combin.permutations.perms], [`Permutations`][combin.permutations.Permutations] |
 | **Rank** | $S_n \to \{0, \dots, n! - 1\}$ | [`perm_rank`][combin.permutations.perm_rank] |
 | **Unrank** | $\{0, \dots, n! - 1\} \to S_n$ | [`perm_unrank`][combin.permutations.perm_unrank] |
 | **Successor** | $(p, r) \mapsto (\operatorname{next}(p), r + 1)$ | [`perm_successor`][combin.permutations.perm_successor] |

@@ -10,7 +10,15 @@ This page collects the formal definitions and mathematical notation shared acros
 | $N = \lvert \mathcal{C} \rvert$ | Exact cardinality of a finite family $\mathcal{C}$ |
 | $n$ | Ground set size, sequence half-length, integer sum target, or vertex count |
 | $k$ | Tuple width, subset size, or number of parts |
-| $d = (n_0, \dots, n_{k-1})$ | Mixed-radix dimension bounds of a Cartesian product $[0, n_0) \times \dots \times [0, n_{k-1})$ |
+| $d = (n_0, \dots, n_{k-1})$ | Mixed-radix dimension bounds of a Cartesian product grid $\mathcal{G}(d) = [0, n_0) \times \dots \times [0, n_{k-1})$ |
+| $\mathcal{P}(X)$ | Power set $\{S : S \subseteq X\} \cong \{0, 1\}^{\lvert X \rvert}$ |
+| $S_n$ | Symmetric group of all $n!$ permutations on $\{0, \dots, n - 1\}$ |
+| $\Pi(n, k)$ | Set of restricted integer partitions of $n$ into $k$ positive parts in RSF, with cardinality $P(n, k)$ |
+| $\mathcal{D}_n$ | Set of balanced sequences (Dyck words) of length $2n$, with cardinality $C_n = \frac{1}{n+1}\binom{2n}{n}$ |
+| $\mathcal{W}(n, k)$ | Set of weak compositions of $n$ into $k$ non-negative summands, with cardinality $\binom{n+k-1}{k-1}$ |
+| $\mathcal{A}(X, k)$ | Set of $k$-arrangements (ordered distinct $k$-tuples) of $X$, with cardinality $(n)_k = \frac{n!}{(n-k)!}$ |
+| $\mathcal{T}_n$ | Set of $n^{n-2}$ labeled trees on $n$ vertices (bijective with Prüfer sequences) |
+| $\Delta_{k-1}$ | Set of oriented $(k - 1)$-simplices ($k$-combinations of vertices) |
 | $r \in \{0, \dots, N - 1\}$ | 0-based integer rank of an object $x \in \mathcal{C}$ (or $r \in \mathbb{N}$ for pairing functions) |
 | $c = (c_0, \dots, c_{k-1})$ | Strictly increasing $k$-combination ($0 \le c_0 < c_1 < \dots < c_{k-1} < n$) or oriented $(k - 1)$-simplex |
 | $b = (b_0, \dots, b_{n-1})$ | Binary subset indicator vector in $\{0, 1\}^n$ representing $S \subseteq \{0, \dots, n - 1\}$ |
@@ -46,12 +54,21 @@ Gray Order { #gray }
 :   A minimal-change total ordering of an indexed family in which consecutive objects differ by a single elementary transition: $\pm 1$ in one coordinate for reflected mixed-radix [Products](sets/product.md) (reducing to the binary reflected Gray code on $\{0, 1\}^n$), a single element swap in revolving-door [Combinations](sets/combinations.md), or a single adjacent transposition in Steinhaus–Johnson–Trotter [Permutations](sets/permutations.md).
 
 Mixed-Radix Number System { #mixed-radix }
-:   A positional numeral system in which the radix (base) $n_j$ varies from position to position, uniquely representing integers $r \in [0, \prod_{j=0}^{k-1} n_j)$ via digit vectors $(x_0, \dots, x_{k-1}) \in [0, n_0) \times \dots \times [0, n_{k-1})$.
+:   A positional numeral system in which the radix (base) $n_j$ varies from position to position, uniquely representing integers $r \in [0, \prod_{j=0}^{k-1} n_j)$ via digit vectors $(x_0, \dots, x_{k-1}) \in \mathcal{G}(d) = [0, n_0) \times \dots \times [0, n_{k-1})$.
+
+Combinatorial Number System (Combinadic) { #combinadic }
+:   The unique representation of any non-negative integer $r$ as a sum of $k$ binomial coefficients $r = \sum_{i=0}^{k-1} \binom{c_i}{i + 1}$ with $0 \le c_0 < \dots < c_{k-1}$, defining colexicographical ranking for $k$-combinations.
+
+Disjoint Union { #disjoint-union }
+:   The tagged sum $\mathcal{C}_0 \sqcup \dots \sqcup \mathcal{C}_{m-1}$ of heterogeneous indexed families formed by stacking their rank intervals end-to-end, with total cardinality $\sum_{j=0}^{m-1} \lvert \mathcal{C}_j \rvert$.
 
 ## Combinatorial Families
 
 Power Set { #power-set }
 :   The set $\mathcal{P}(X) = \{S : S \subseteq X\}$ of all $2^{\lvert X \rvert}$ subsets of $X$, represented in `combin` by binary indicator vectors $b \in \{0, 1\}^n$ where $b_i = \mathbf{1}_{\{i \in S\}}$.
+
+Arrangement { #arrangement }
+:   An ordered $k$-tuple $(x_0, \dots, x_{k-1}) \in \mathcal{A}(X, k)$ of distinct elements drawn without replacement from $X$, counted by the falling factorial $(n)_k$.
 
 Lehmer Code { #lehmer-code }
 :   The inversion vector $l = (l_0, \dots, l_{n-1})$ of a permutation $p$, where $l_i = \lvert \{j > i : p_j < p_i\} \rvert \in [0, n - 1 - i]$ counts how many smaller values appear to the right of position $i$, forming the digits of $p$ in the factorial number system.
@@ -70,6 +87,9 @@ Multiset Coefficient { #multiset-coefficient }
 
 Falling Factorial { #falling-factorial }
 :   The product $(n)_k = n(n - 1)\cdots(n - k + 1) = \frac{n!}{(n - k)!}$, counting the number of injective maps from a $k$-element sequence into an $n$-element set ($k$-arrangements).
+
+Simplex { #simplex }
+:   An abstract $(k - 1)$-simplex $\sigma = [c_0, \dots, c_{k-1}] \in \Delta_{k-1}$ represented as a strictly increasing $k$-combination of vertex indices $0 \le c_0 < \dots < c_{k-1} < n$.
 
 Simplicial Boundary Operator { #boundary-operator }
 :   The linear map $\partial_{k-1} : C_{k-1} \to C_{k-2}$ defined on an oriented $(k - 1)$-simplex $[c_0, \dots, c_{k-1}]$ by the alternating sum $\sum_{i=0}^{k-1} (-1)^i [c_0, \dots, \hat{c}_i, \dots, c_{k-1}]$, satisfying $\partial_{k-2} \circ \partial_{k-1} = 0$.

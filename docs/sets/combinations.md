@@ -55,11 +55,11 @@ When the elements of an $n$-element set $X$ are labeled $0, 1, \dots, n - 1$, ea
     print("Batch shapes:", [batch.shape for batch in C.batched()])
     ```
 
-$k$-combinations appear throughout mathematics and scientific computing: enumerating fixed-size subsets for [hypergeometric sampling](https://en.wikipedia.org/wiki/Hypergeometric_distribution), indexing off-diagonal pairs $(i, j)$ of square matrices, representing [hypergraph](https://en.wikipedia.org/wiki/Hypergraph) edges, and selecting feature subsets in [subset selection](https://en.wikipedia.org/wiki/Feature_selection#Subset_selection).
+$k$-combinations appear throughout mathematics and scientific computing: enumerating fixed-size subsets for hypergeometric sampling, indexing off-diagonal pairs $(i, j)$ of square matrices, representing hypergraph edges, and selecting feature subsets in subset selection.
 
 ## Ranking and Unranking Rules
 
-In the combinatorial number system, every integer $r \in \{0, \dots, \binom{n}{k} - 1\}$ admits a unique representation as a sum of $k$ binomial coefficients[^1], implementing the [indexed family abstraction](../index.md#indexed-family-abstraction) for strictly increasing tuples $0 \le c_0 < c_1 < \dots < c_{k-1} < n$:
+In the combinatorial number system, every integer $r \in \{0, \dots, \binom{n}{k} - 1\}$ admits a unique representation as a sum of $k$ binomial coefficients[^1], implementing the [indexed family abstraction](index.md#indexed-family-abstraction) for strictly increasing tuples $0 \le c_0 < c_1 < \dots < c_{k-1} < n$:
 
 $$
 \begin{aligned}

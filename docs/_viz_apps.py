@@ -239,53 +239,46 @@ def svg_rank_sampling(
     sampled_ranks: NDArray[np.uint64],
     sampled_combs: NDArray[np.int64],
 ) -> str:
-    """Render the zero-memory rank-space sampling pipeline from implicit [0, N) to B unranked rows."""
+    """Render a two-box rank-space sampling diagram from implicit [0, N) to B unranked rows."""
     total = int(comb_count(n, k))
     ranks = [int(r) for r in sampled_ranks]
     rows = [tuple(int(v) for v in row) for row in sampled_combs]
     b = len(ranks)
 
-    w, h = 740, 212
+    w, h = 640, 184
     mid = "samp-arr"
 
     parts: list[str] = [
         svg_open(
             w,
             h,
-            max_width=740,
-            label=f"Zero-memory rank-space sampling pipeline for C({n}, {k})",
+            max_width=660,
+            label=(
+                f"Rank-space sampling from implicit [0, N) to a materialized "
+                f"({b}, {k}) array for C({n}, {k})"
+            ),
         ),
         f"<defs>{arrow_marker(mid, '#ea580c', 5.6)}</defs>",
         (
-            f'<text x="{w / 2:.1f}" y="22" text-anchor="middle" '
-            f'font-size="14" font-weight="700" fill="currentColor">'
-            f"Zero-Memory Sampling Pipeline: Draw {b} Ranks from C({n}, {k}) = {total:,}</text>"
-        ),
-        (
-            f'<text x="{w / 2:.1f}" y="39" text-anchor="middle" '
-            f'font-size="11" fill="#64748b">'
-            f"Implicit universe [0, N) is never allocated — only {b} integer ranks are unranked</text>"
+            f'<text x="{w / 2:.1f}" y="20" text-anchor="middle" '
+            f'font-size="13.5" font-weight="700" fill="currentColor">'
+            f"Rank-Space Sampling from C({n}, {k}) = {total:,}</text>"
         ),
     ]
 
-    # Stage 1: Implicit dashed universe bar [0, N)
-    s1_x, s1_y, s1_w, s1_h = 20, 66, 250, 120
+    # Box 1: Implicit dashed rank space [0, N)
+    s1_x, s1_y, s1_w, s1_h = 18, 48, 248, 114
     parts.append(
         f'<rect x="{s1_x}" y="{s1_y}" width="{s1_w}" height="{s1_h}" rx="9" '
         f'fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 3" />'
     )
     parts.append(
-        f'<text x="{s1_x + s1_w / 2:.1f}" y="{s1_y + 22}" text-anchor="middle" '
+        f'<text x="{s1_x + s1_w / 2:.1f}" y="{s1_y + 24}" text-anchor="middle" '
         f'font-size="12" font-weight="700" fill="#475569">Implicit Rank Space [0, N)</text>'
-    )
-    parts.append(
-        f'<text x="{s1_x + s1_w / 2:.1f}" y="{s1_y + 38}" text-anchor="middle" '
-        f'font-family="JetBrains Mono, monospace" font-size="9.5" fill="#64748b">'
-        f"N = {total:,}  (0 bytes stored)</text>"
     )
 
     # Number line with orange sample ticks
-    nl_x, nl_w, nl_y = s1_x + 18, s1_w - 36, s1_y + 72
+    nl_x, nl_w, nl_y = s1_x + 18, s1_w - 36, s1_y + 62
     parts.append(
         f'<rect x="{nl_x}" y="{nl_y - 6}" width="{nl_w}" height="12" rx="6" '
         f'fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />'
@@ -297,66 +290,52 @@ def svg_rank_sampling(
             f'stroke="#ea580c" stroke-width="2.4" stroke-linecap="round" />'
         )
     parts.append(
-        f'<text x="{nl_x}" y="{nl_y + 26}" font-family="JetBrains Mono, monospace" '
+        f'<text x="{nl_x}" y="{nl_y + 30}" font-family="JetBrains Mono, monospace" '
         f'font-size="9.5" fill="#64748b">0</text>'
     )
     parts.append(
-        f'<text x="{nl_x + nl_w}" y="{nl_y + 26}" text-anchor="end" '
+        f'<text x="{nl_x + nl_w}" y="{nl_y + 30}" text-anchor="end" '
         f'font-family="JetBrains Mono, monospace" font-size="9.5" fill="#64748b">'
         f"{total - 1:,}</text>"
     )
 
-    # Arrow Stage 1 -> Stage 2
+    # Directed arrow with label below
+    s2_x, s2_y, s2_w, s2_h = 372, 36, 250, 138
+    ay = s1_y + s1_h / 2.0
+    ax1 = s1_x + s1_w + 10
+    ax2 = s2_x - 12
     parts.append(
-        f'<line x1="{s1_x + s1_w + 6}" y1="126" x2="314" y2="126" '
-        f'stroke="#ea580c" stroke-width="2" marker-end="url(#{mid})" />'
+        f'<line x1="{ax1}" y1="{ay:.1f}" x2="{ax2}" y2="{ay:.1f}" '
+        f'stroke="#ea580c" stroke-width="2.1" marker-end="url(#{mid})" />'
+    )
+    parts.append(
+        f'<text x="{(ax1 + ax2) / 2.0:.1f}" y="{ay + 21:.1f}" text-anchor="middle" '
+        f'font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" '
+        f'fill="#9a3412">unrank</text>'
     )
 
-    # Stage 2: comb_unrank pill
-    s2_x, s2_y, s2_w, s2_h = 320, 92, 134, 68
+    # Box 2: Materialized (B, k) output table
     parts.append(
-        f'<rect x="{s2_x}" y="{s2_y}" width="{s2_w}" height="{s2_h}" rx="10" '
-        f'fill="#fff7ed" stroke="#ea580c" stroke-width="1.5" />'
-    )
-    parts.append(
-        f'<text x="{s2_x + s2_w / 2:.1f}" y="{s2_y + 28}" text-anchor="middle" '
-        f'font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" '
-        f'fill="#9a3412">comb_unrank</text>'
-    )
-    parts.append(
-        f'<text x="{s2_x + s2_w / 2:.1f}" y="{s2_y + 48}" text-anchor="middle" '
-        f'font-family="JetBrains Mono, monospace" font-size="9.5" fill="#ea580c">'
-        f"O(B · k) in Rust</text>"
-    )
-
-    # Arrow Stage 2 -> Stage 3
-    parts.append(
-        f'<line x1="{s2_x + s2_w + 6}" y1="126" x2="494" y2="126" '
-        f'stroke="#ea580c" stroke-width="2" marker-end="url(#{mid})" />'
-    )
-
-    # Stage 3: Materialized (B, k) output table
-    s3_x, s3_y, s3_w, s3_h = 500, 56, 222, 142
-    parts.append(
-        f'<rect x="{s3_x}" y="{s3_y}" width="{s3_w}" height="{s3_h}" rx="9" '
+        f'<rect x="{s2_x}" y="{s2_y}" width="{s2_w}" height="{s2_h}" rx="9" '
         f'fill="#e0f2fe" stroke="#0284c7" stroke-width="1.3" />'
     )
     parts.append(
-        f'<text x="{s3_x + s3_w / 2:.1f}" y="{s3_y + 18}" text-anchor="middle" '
+        f'<text x="{s2_x + s2_w / 2:.1f}" y="{s2_y + 20}" text-anchor="middle" '
         f'font-size="11.5" font-weight="700" fill="#0369a1">'
         f"Materialized ({b}, {k}) Array</text>"
     )
     for idx, (rk, comb) in enumerate(zip(ranks[:6], rows[:6])):
-        ry = s3_y + 36 + idx * 17.5
+        ry = s2_y + 39 + idx * 17.5
         c_str = "[" + ", ".join(f"{v:2d}" for v in comb) + "]"
         parts.append(
-            f'<text x="{s3_x + 12}" y="{ry:.1f}" font-family="JetBrains Mono, monospace" '
-            f'font-size="9.2" fill="#0284c7">{rk:>9,d}</text>'
+            f'<text x="{s2_x + 72}" y="{ry:.1f}" text-anchor="end" '
+            f'font-family="JetBrains Mono, monospace" font-size="9.5" '
+            f'fill="#0284c7">{rk:,d}</text>'
         )
         parts.append(
-            f'<text x="{s3_x + s3_w - 10}" y="{ry:.1f}" text-anchor="end" '
-            f'font-family="JetBrains Mono, monospace" font-size="9.2" font-weight="600" '
-            f'fill="#0c4a6e">{c_str}</text>'
+            f'<text x="{s2_x + s2_w - 14}" y="{ry:.1f}" text-anchor="end" '
+            f'font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" '
+            f'style="white-space: pre;" fill="#0c4a6e">{c_str}</text>'
         )
 
     parts.append("</svg></div>")

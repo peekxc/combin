@@ -172,6 +172,43 @@ fn rank_combs_batch(
 
 /// Computes colexicographical ranks for a 2D `(m, k)` batch of combinations.
 pub fn comb_rank_colex(combs: ArrayView2<'_, i64>, is_sorted: bool) -> Array1<u64> {
+    if is_sorted {
+        if let Some(slice) = combs.as_slice() {
+            match combs.ncols() {
+                0 => return Array1::zeros(combs.nrows()),
+                1 => return Array1::from_iter(slice.iter().map(|&c0| binom_u64(c0, 1))),
+                2 => {
+                    return Array1::from_iter(
+                        slice
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|&[c0, c1]| binom_u64(c1, 2).wrapping_add(binom_u64(c0, 1))),
+                    );
+                }
+                3 => {
+                    return Array1::from_iter(slice.as_chunks::<3>().0.iter().map(
+                        |&[c0, c1, c2]| {
+                            binom_u64(c2, 3)
+                                .wrapping_add(binom_u64(c1, 2))
+                                .wrapping_add(binom_u64(c0, 1))
+                        },
+                    ));
+                }
+                4 => {
+                    return Array1::from_iter(slice.as_chunks::<4>().0.iter().map(
+                        |&[c0, c1, c2, c3]| {
+                            binom_u64(c3, 4)
+                                .wrapping_add(binom_u64(c2, 3))
+                                .wrapping_add(binom_u64(c1, 2))
+                                .wrapping_add(binom_u64(c0, 1))
+                        },
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
     rank_combs_batch(combs, is_sorted, |s| comb_rank_colex_scalar(s, true))
 }
 
@@ -210,26 +247,157 @@ pub fn comb_rank_lex(
         Some(t) => t,
         None => binom_checked(n as i64, k as i64)?,
     };
+    if is_sorted {
+        if let Some(slice) = combs.as_slice() {
+            let (n1, total_m1) = (n as i64 - 1, total - 1);
+            match k {
+                1 => {
+                    return Ok(Array1::from_iter(
+                        slice
+                            .iter()
+                            .map(|&c0| total_m1.wrapping_sub(binom_u64(n1 - c0, 1))),
+                    ));
+                }
+                2 => {
+                    return Ok(Array1::from_iter(slice.as_chunks::<2>().0.iter().map(
+                        |&[c0, c1]| {
+                            let val = binom_u64(n1 - c0, 2).wrapping_add(binom_u64(n1 - c1, 1));
+                            total_m1.wrapping_sub(val)
+                        },
+                    )));
+                }
+                3 => {
+                    return Ok(Array1::from_iter(slice.as_chunks::<3>().0.iter().map(
+                        |&[c0, c1, c2]| {
+                            let val = binom_u64(n1 - c0, 3)
+                                .wrapping_add(binom_u64(n1 - c1, 2))
+                                .wrapping_add(binom_u64(n1 - c2, 1));
+                            total_m1.wrapping_sub(val)
+                        },
+                    )));
+                }
+                _ => {}
+            }
+        }
+    }
     Ok(rank_combs_batch(combs, is_sorted, |s| {
         comb_rank_lex_scalar(s, n, total, true)
     }))
 }
 
+/// Returns `(v, C(v, 3), C(v, 2))` for the largest `v >= 2` satisfying `C(v, 3) <= r`.
+#[inline(always)]
+fn max_vertex_binom3(r: u64) -> (u64, u64, u64) {
+    if r == 0 {
+        return (2, 0, 1);
+    }
+    let mut v = (((6.0 * (r as f64)).cbrt() as u64) + 1).max(2);
+    let mut c2 = binom_u64(v as i64, 2);
+    let mut c3 = binom_u64(v as i64, 3);
+    while c3 > r {
+        v -= 1;
+        c2 -= v;
+        c3 -= c2;
+    }
+    while let Some(next_c3) = c3.checked_add(c2) {
+        if next_c3 <= r {
+            c3 = next_c3;
+            c2 += v;
+            v += 1;
+        } else {
+            break;
+        }
+    }
+    (v, c3, c2)
+}
+
+/// Returns `(v, C(v, i))` for the largest `v >= i - 1` satisfying `C(v, i) <= r`.
+#[inline(always)]
+fn max_vertex_binom(r: u64, i: usize) -> (u64, u64) {
+    match i {
+        1 => (r, r),
+        2 => {
+            if r == 0 {
+                return (1, 0);
+            }
+            let mut v = (((1.0 + (1.0 + 8.0 * (r as f64)).sqrt()) * 0.5) as u64).max(1);
+            let mut c = binom_u64(v as i64, 2);
+            while c > r {
+                v -= 1;
+                c -= v;
+            }
+            while let Some(next_c) = c.checked_add(v) {
+                if next_c <= r {
+                    c = next_c;
+                    v += 1;
+                } else {
+                    break;
+                }
+            }
+            (v, c)
+        }
+        3 => {
+            let (v, c3, _) = max_vertex_binom3(r);
+            (v, c3)
+        }
+        _ => {
+            let mut m = (i as u64).max(find_n(r, i));
+            let mut prev_c = binom_u64((m - 1) as i64, i as i64);
+            loop {
+                let next_c = binom_u64(m as i64, i as i64);
+                if next_c > r || next_c == 0 {
+                    return (m - 1, prev_c);
+                }
+                prev_c = next_c;
+                m += 1;
+            }
+        }
+    }
+}
+
+#[inline(always)]
+fn comb_unrank_colex_slice(mut r: u64, k: usize, out: &mut [i64]) {
+    if k == 0 {
+        return;
+    }
+    for i in (2..=k).rev() {
+        let (v, c_i) = max_vertex_binom(r, i);
+        out[i - 1] = v as i64;
+        r -= c_i;
+    }
+    out[0] = r as i64;
+}
+
 /// Unranks a single colexicographical rank into a 0-based `k`-combination using `find_n`.
 #[inline]
 pub fn comb_unrank_colex_scalar(mut r: u64, k: usize, mut out: ArrayViewMut1<'_, i64>) {
-    for i in (1..=k).rev() {
-        let mut m = (i as u64).max(find_n(r, i));
-        while binom_u64(m as i64, i as i64) <= r {
-            m += 1;
-        }
-        out[i - 1] = (m - 1) as i64;
-        r -= binom_u64((m - 1) as i64, i as i64);
+    if let Some(s) = out.as_slice_mut() {
+        comb_unrank_colex_slice(r, k, s);
+        return;
     }
+    if k == 0 {
+        return;
+    }
+    for i in (2..=k).rev() {
+        let (v, c_i) = max_vertex_binom(r, i);
+        out[i - 1] = v as i64;
+        r -= c_i;
+    }
+    out[0] = r as i64;
 }
 
 /// Unranks a 1D view of colexicographical ranks into an `(m, k)` 2D array.
 pub fn comb_unrank_colex(ranks: ArrayView1<'_, u64>, k: usize) -> Array2<i64> {
+    if k == 0 {
+        return Array2::zeros((ranks.len(), 0));
+    }
+    let mut out = Array2::<i64>::zeros((ranks.len(), k));
+    if let Some(buf) = out.as_slice_mut() {
+        for (&r, row) in ranks.iter().zip(buf.chunks_exact_mut(k)) {
+            comb_unrank_colex_slice(r, k, row);
+        }
+        return out;
+    }
     unrank_rows(ranks, k, |r, row| comb_unrank_colex_scalar(r, k, row))
 }
 
@@ -237,11 +405,8 @@ pub fn comb_unrank_colex(ranks: ArrayView1<'_, u64>, k: usize) -> Array2<i64> {
 #[inline]
 pub fn comb_unrank_gray_scalar(mut r: u64, k: usize, mut out: ArrayViewMut1<'_, i64>) {
     for i in (1..=k).rev() {
-        let mut m = (i as u64).max(find_n(r, i));
-        while binom_u64(m as i64, i as i64) <= r {
-            m += 1;
-        }
-        let x = (m - 1) as i64;
+        let (v, _) = max_vertex_binom(r, i);
+        let x = v as i64;
         out[i - 1] = x;
         r = binom_u64(x + 1, i as i64) - 1 - r;
     }
@@ -250,6 +415,20 @@ pub fn comb_unrank_gray_scalar(mut r: u64, k: usize, mut out: ArrayViewMut1<'_, 
 /// Unranks a 1D view of revolving-door Gray code ranks into an `(m, k)` 2D array.
 pub fn comb_unrank_gray(ranks: ArrayView1<'_, u64>, k: usize) -> Array2<i64> {
     unrank_rows(ranks, k, |r, row| comb_unrank_gray_scalar(r, k, row))
+}
+
+#[inline(always)]
+fn comb_unrank_lex_slice(r: u64, n_minus_1: i64, k: usize, total_m1: u64, out: &mut [i64]) {
+    if k == 0 {
+        return;
+    }
+    let mut q = total_m1.wrapping_sub(r);
+    for i in (2..=k).rev() {
+        let (v, c_i) = max_vertex_binom(q, i);
+        out[k - i] = n_minus_1 - (v as i64);
+        q -= c_i;
+    }
+    out[k - 1] = n_minus_1 - (q as i64);
 }
 
 /// Unranks a single lexicographical rank into a 0-based `k`-combination via lex/colex duality.
@@ -261,16 +440,22 @@ pub fn comb_unrank_lex_scalar(
     total: u64,
     mut out: ArrayViewMut1<'_, i64>,
 ) {
-    let mut q = (total - 1).wrapping_sub(r);
     let n_minus_1 = (n as i64) - 1;
-    for i in (1..=k).rev() {
-        let mut m = (i as u64).max(find_n(q, i));
-        while binom_u64(m as i64, i as i64) <= q {
-            m += 1;
-        }
-        out[k - i] = n_minus_1 - ((m - 1) as i64);
-        q -= binom_u64((m - 1) as i64, i as i64);
+    let total_m1 = total - 1;
+    if let Some(s) = out.as_slice_mut() {
+        comb_unrank_lex_slice(r, n_minus_1, k, total_m1, s);
+        return;
     }
+    if k == 0 {
+        return;
+    }
+    let mut q = total_m1.wrapping_sub(r);
+    for i in (2..=k).rev() {
+        let (v, c_i) = max_vertex_binom(q, i);
+        out[k - i] = n_minus_1 - (v as i64);
+        q -= c_i;
+    }
+    out[k - 1] = n_minus_1 - (q as i64);
 }
 
 /// Unranks a 1D view of lexicographical ranks into an `(m, k)` 2D array.
@@ -283,6 +468,14 @@ pub fn comb_unrank_lex(
         return Ok(Array2::zeros((ranks.len(), 0)));
     }
     let total = binom_checked(n as i64, k as i64)?;
+    let (n_minus_1, total_m1) = ((n as i64) - 1, total - 1);
+    let mut out = Array2::<i64>::zeros((ranks.len(), k));
+    if let Some(buf) = out.as_slice_mut() {
+        for (&r, row) in ranks.iter().zip(buf.chunks_exact_mut(k)) {
+            comb_unrank_lex_slice(r, n_minus_1, k, total_m1, row);
+        }
+        return Ok(out);
+    }
     Ok(unrank_rows(ranks, k, |r, row| {
         comb_unrank_lex_scalar(r, n, k, total, row)
     }))
@@ -350,6 +543,37 @@ pub fn comb_gray_successor(
 // Simplicial Boundary Operator (TDA): k-combination rank -> k face ranks of size (k - 1)
 // ============================================================================
 
+#[inline(always)]
+fn comb_boundary_ranks_colex_slice(r: u64, k: usize, out_faces: &mut [u64]) {
+    match k {
+        0 | 1 => {}
+        2 => {
+            let (v1, c2) = max_vertex_binom(r, 2);
+            out_faces[0] = v1;
+            out_faces[1] = r - c2;
+        }
+        3 => {
+            let (_, c3, c2_v2) = max_vertex_binom3(r);
+            let rem = r - c3;
+            let (v1, c2_v1) = max_vertex_binom(rem, 2);
+            let v0 = rem - c2_v1;
+            out_faces[0] = c2_v2 + v1;
+            out_faces[1] = c2_v2 + v0;
+            out_faces[2] = rem;
+        }
+        _ => {
+            let (mut idx_below, mut idx_above) = (r, 0u64);
+            for i in (2..=k).rev() {
+                let (v, c_i) = max_vertex_binom(idx_below, i);
+                idx_below -= c_i;
+                out_faces[i - 1] = idx_above + idx_below;
+                idx_above += binom_u64(v as i64, (i - 1) as i64);
+            }
+            out_faces[0] = idx_above;
+        }
+    }
+}
+
 /// Computes the `k` codimension-1 boundary face ranks (in colexicographical order) of a single
 /// `(k - 1)`-simplex given by its colexicographical rank `r`.
 ///
@@ -358,22 +582,37 @@ pub fn comb_gray_successor(
 /// in `O(k)` time in a single unranking pass without re-ranking individual faces.
 #[inline]
 pub fn comb_boundary_ranks_colex_scalar(r: u64, k: usize, mut out_faces: ArrayViewMut1<'_, u64>) {
+    if let Some(s) = out_faces.as_slice_mut() {
+        comb_boundary_ranks_colex_slice(r, k, s);
+        return;
+    }
     if k <= 1 {
         return;
     }
     let (mut idx_below, mut idx_above) = (r, 0u64);
-    for i in (1..=k).rev() {
-        let mut m = (i as u64).max(find_n(idx_below, i));
-        while binom_u64(m as i64, i as i64) <= idx_below {
-            m += 1;
-        }
-        let v = m - 1;
-        idx_below -= binom_u64(v as i64, i as i64);
+    for i in (2..=k).rev() {
+        let (v, c_i) = max_vertex_binom(idx_below, i);
+        idx_below -= c_i;
         // Deleting vertex v (which is c_{i - 1}, the (i - 1)-th vertex in ascending order)
         out_faces[i - 1] = idx_above + idx_below;
-        if i >= 2 {
-            idx_above += binom_u64(v as i64, (i - 1) as i64);
-        }
+        idx_above += binom_u64(v as i64, (i - 1) as i64);
+    }
+    out_faces[0] = idx_above;
+}
+
+#[inline(always)]
+fn comb_boundary_ranks_lex_slice(
+    r: u64,
+    k: usize,
+    total_m1: u64,
+    face_total_m1: u64,
+    out_faces: &mut [u64],
+) {
+    let q = total_m1.wrapping_sub(r);
+    comb_boundary_ranks_colex_slice(q, k, out_faces);
+    out_faces.reverse();
+    for x in out_faces.iter_mut() {
+        *x = face_total_m1.wrapping_sub(*x);
     }
 }
 
@@ -390,22 +629,23 @@ pub fn comb_boundary_ranks_lex_scalar(
     if k <= 1 {
         return;
     }
-    let mut vertices = Array1::<i64>::zeros(k);
-    comb_unrank_lex_scalar(r, n, k, total, vertices.view_mut());
-    let face_total = binom_u64(n as i64, (k - 1) as i64);
-    let n_i64 = n as i64;
-
-    // Prefix sum of C(n - 1 - c_j, k - 1 - j) and suffix sum of C(n - 1 - c_j, k - j)
-    let mut suffix = vec![0u64; k + 1];
-    for j in (0..k).rev() {
-        suffix[j] = suffix[j + 1] + binom_u64((n_i64 - 1) - vertices[j], (k - j) as i64);
+    let total_m1 = total - 1;
+    let face_total_m1 = binom_u64(n as i64, (k - 1) as i64).wrapping_sub(1);
+    if let Some(s) = out_faces.as_slice_mut() {
+        comb_boundary_ranks_lex_slice(r, k, total_m1, face_total_m1, s);
+        return;
     }
-    let mut prefix = 0u64;
-    for i in 0..k {
-        out_faces[i] = (face_total - 1).wrapping_sub(prefix + suffix[i + 1]);
-        if i + 1 < k {
-            prefix += binom_u64((n_i64 - 1) - vertices[i], (k - 1 - i) as i64);
-        }
+    let q = total_m1.wrapping_sub(r);
+    comb_boundary_ranks_colex_scalar(q, k, out_faces.view_mut());
+    for i in 0..(k / 2) {
+        let a = face_total_m1.wrapping_sub(out_faces[i]);
+        let b = face_total_m1.wrapping_sub(out_faces[k - 1 - i]);
+        out_faces[i] = b;
+        out_faces[k - 1 - i] = a;
+    }
+    if k & 1 == 1 {
+        let mid = k / 2;
+        out_faces[mid] = face_total_m1.wrapping_sub(out_faces[mid]);
     }
 }
 
@@ -422,8 +662,20 @@ pub fn comb_boundary_ranks(
             "simplicial boundary requires combination size k >= 2",
         ));
     }
+    let mut out = Array2::<u64>::zeros((ranks.len(), k));
     if is_lex {
         let total = binom_checked(n as i64, k as i64)?;
+        let total_m1 = total.wrapping_sub(1);
+        let face_total_m1 = binom_u64(n as i64, (k - 1) as i64).wrapping_sub(1);
+        if let Some(buf) = out.as_slice_mut() {
+            for (&r, row) in ranks.iter().zip(buf.chunks_exact_mut(k)) {
+                if r >= total {
+                    return Err(CombinError::RankOutOfBounds { rank: r, total });
+                }
+                comb_boundary_ranks_lex_slice(r, k, total_m1, face_total_m1, row);
+            }
+            return Ok(out);
+        }
         unrank_rows_try(ranks, k, |r, row| {
             if r >= total {
                 return Err(CombinError::RankOutOfBounds { rank: r, total });
@@ -432,6 +684,12 @@ pub fn comb_boundary_ranks(
             Ok(())
         })
     } else {
+        if let Some(buf) = out.as_slice_mut() {
+            for (&r, row) in ranks.iter().zip(buf.chunks_exact_mut(k)) {
+                comb_boundary_ranks_colex_slice(r, k, row);
+            }
+            return Ok(out);
+        }
         Ok(unrank_rows(ranks, k, |r, row| {
             comb_boundary_ranks_colex_scalar(r, k, row)
         }))

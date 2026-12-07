@@ -27,12 +27,12 @@ Fast binomial evaluation and inversion serve as the positional weight table for 
 
 ## Binomial Arithmetic and Inversion Rules
 
-Unranking in the combinatorial number system requires solving the inverse binomial threshold problem: given a rank $r \in \mathbb{N}$ and subset size $k$, find the unique integer $n^*$ satisfying $\binom{n^* - 1}{k} \le r < \binom{n^*}{k}$[^1]. These primitives back the [indexed family abstraction](../index.md#indexed-family-abstraction) for subset-based families:
+Unranking in the combinatorial number system requires solving the inverse binomial threshold problem: given a rank $r \in \mathbb{N}$ and subset size $k$, find the unique integer $n^*$ satisfying $\binom{n^* - 1}{k} \le r < \binom{n^*}{k}$[^1]. For $k \ge 4$, `find_n` evaluates the Stirling exponent $\lambda(r, k) = \frac{\ln r}{k} + \frac{\ln(2\pi k)}{2k} + \frac{1}{12k^2} - \frac{1}{360k^4} - 1$ to obtain a tight lower bound. These primitives back the [indexed family abstraction](../sets/index.md#indexed-family-abstraction) for subset-based families:
 
 $$
 \begin{aligned}
 \binom{n}{k} &= \begin{cases} \prod_{j=1}^{\min(k, n-k)} \frac{n - \min(k, n-k) + j}{j}, & 0 \le k \le n, \\ 0, & \text{otherwise} \end{cases} && \text{(binomial coefficient)} \\
-n_{\text{lb}}(r, k) &= \left\lceil k \exp(M(r, k)) + \frac{k - 1}{2} \right\rceil - 1 \le n^* && \text{(Stirling lower bound)} \\
+n_{\text{lb}}(r, k) &= \left\lceil k \exp(\lambda(r, k)) + \frac{k - 1}{2} \right\rceil - 1 \le n^* && \text{(Stirling lower bound)} \\
 w^*(r, m, n) &= \min \left\{ w \in [n_{\text{lb}}, n + 1] : \binom{w}{m} > r \right\} && \text{(threshold search)} \\
 \operatorname{inv}(x, k) &= n \quad \text{such that} \quad \binom{n}{k} = x && \text{(exact inversion)}
 \end{aligned}

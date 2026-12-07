@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: extractions/setup-just@v3
+      - name: Run Rust formatting, Clippy, wasm32 check, and unit tests
+        run: just rust-check
+
+  python-quality:
+    name: Python quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - uses: extractions/setup-just@v3
+      - name: Install Python environment and build extension
+        run: |
+          just setup
+          just develop
+      - name: Check package manifest versions
+        run: just version-check
+      - name: Lint and format check
+        run: just lint
+      - name: Type check
+        run: just types
+      - name: Import layer check
+        run: just imports
+      - name: Cognitive complexity check
+        run: just complexity
+
+  python-test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: ubuntu-latest
+            python-version: "3.14"
+          - os: macos-latest
+            python-version: "3.10"
+          - os: macos-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.10"
+          - os: windows-latest
+            python-version: "3.13"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+      - uses: extractions/setup-just@v3
+      - name: Install runtime and test dependencies
+        run: just setup-test
+      - name: Build PyO3 extension
+        run: just develop
+      - name: Run pytest with coverage
+        run: just coverage
+
+  wasm:
+    name: WebAssembly & TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Read pinned wasm-bindgen version
+        id: wb
+        run: |
+          ver=$(grep -oE 'wasm-bindgen = "=?[0-9.]+"' crates/combin-wasm/Cargo.toml | grep -oE '[0-9.]+')
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: packages/combin/pnpm-lock.yaml
+      - uses: extractions/setup-just@v3
+      - name: Install JS dependencies
+        run: just js-setup
+      - name: Build, test, and generate TypeDoc for WASM/TS
+        run: just wasm-check
+
+  docs:
+    name: Docs build check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Read pinned wasm-bindgen version
+        id: wb
+        run: |
+          ver=$(grep -oE 'wasm-bindgen = "=?[0-9.]+"' crates/combin-wasm/Cargo.toml | grep -oE '[0-9.]+')
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: packages/combin/pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - uses: extractions/setup-just@v3
+      - name: Build full documentation site
+        run: |
+          just setup
+          just develop
+          just js-setup
+          just docs

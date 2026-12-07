@@ -17,15 +17,14 @@ repo_name = "peekxc/combin"
 nav = [
 	{"Home" = "index.md"},
 	{"Indexed Families" = [
+		"sets/index.md",
 		{"Products" = "sets/product.md"},
 		{"Combinations" = "sets/combinations.md"},
 		{"Subsets" = "sets/subsets.md"},
 		{"Permutations" = "sets/permutations.md"},
 		{"Partitions" = "sets/partitions.md"},
 		{"Balanced Sequences" = "sets/balseq.md"},
-		{"Compositions" = "sets/compositions.md"}
-	]},
-	{"Specializations" = [
+		{"Compositions" = "sets/compositions.md"},
 		{"Multisets" = "specializations/multisets.md"},
 		{"Arrangements" = "specializations/arrangements.md"},
 		{"Simplicial" = "specializations/simplicial.md"},
@@ -34,10 +33,11 @@ nav = [
 		{"Binomial" = "specializations/special.md"}
 	]},
 	{"Applications" = [
+		{"Sampling" = "applications/random_sampling.md"},
 		{"Vectorizing Loops" = "applications/vectorized_loops.md"},
 		{"Simplicial Operators" = "applications/sparse_complexes.md"},
-		{"Sampling" = "applications/random_sampling.md"},
-		{"Character Index" = "applications/character_creator.md"}
+		{"RPG 1: Characters" = "applications/character_creator.md"},
+		{"RPG 2: Encounters" = "applications/encounter_builder.md"}
 	]},
 	{"API Reference" = [
 		{"Products" = "api/product.md"},
