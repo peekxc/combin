@@ -200,9 +200,8 @@ pub fn product_unrank(
 /// Generates all `N = prod(dims)` tuples of the Cartesian product in lexicographical, colexicographical, or Gray order.
 pub fn products(dims: &[i64], order: ProductOrder) -> Result<Array2<i64>, CombinError> {
     let total = product_count(dims)?;
-    let total_usize = usize::try_from(total).map_err(|_| {
-        CombinError::Overflow("Cartesian product count exceeds addressable memory")
-    })?;
+    let total_usize = usize::try_from(total)
+        .map_err(|_| CombinError::Overflow("Cartesian product count exceeds addressable memory"))?;
     if dims.is_empty() || total == 0 {
         return Ok(Array2::zeros((total_usize, dims.len())));
     }

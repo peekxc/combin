@@ -187,11 +187,13 @@ pub fn comb_rank_colex(combs: ArrayView2<'_, i64>, is_sorted: bool) -> Array1<u6
                     );
                 }
                 3 => {
-                    return Array1::from_iter(slice.as_chunks::<3>().0.iter().map(|&[c0, c1, c2]| {
-                        binom_u64(c2, 3)
-                            .wrapping_add(binom_u64(c1, 2))
-                            .wrapping_add(binom_u64(c0, 1))
-                    }));
+                    return Array1::from_iter(slice.as_chunks::<3>().0.iter().map(
+                        |&[c0, c1, c2]| {
+                            binom_u64(c2, 3)
+                                .wrapping_add(binom_u64(c1, 2))
+                                .wrapping_add(binom_u64(c0, 1))
+                        },
+                    ));
                 }
                 4 => {
                     return Array1::from_iter(slice.as_chunks::<4>().0.iter().map(
