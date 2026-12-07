@@ -17,6 +17,7 @@ from docs._viz_character import (
     svg_character,
     svg_character_grid,
     svg_character_trio,
+    svg_encounter_preview,
 )
 from docs._viz_sets import (
     svg_dyck_paths,
@@ -43,6 +44,7 @@ __all__ = [
     "svg_comb_matrices",
     "svg_comb_pascal",
     "svg_dyck_paths",
+    "svg_encounter_preview",
     "svg_multiset_shift",
     "svg_pairing_grid",
     "svg_partitions_young",

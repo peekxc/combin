@@ -1,0 +1,90 @@
+{
+  "partySize": 4,
+  "apBudget": 6,
+  "enemyMinions": 8,
+  "enemyWaves": 3,
+  "skins": [
+    { "id": "light", "label": "Light", "hex": "#f1c7a3", "shade": "#d8a57d" },
+    { "id": "warm", "label": "Warm", "hex": "#c99168", "shade": "#a87049" },
+    { "id": "deep", "label": "Deep", "hex": "#86573f", "shade": "#643d2a" }
+  ],
+  "hairs": [
+    { "id": "crop", "label": "Crop", "hex": "#44342d" },
+    { "id": "sweep", "label": "Sweep", "hex": "#754f38" },
+    { "id": "curls", "label": "Curls", "hex": "#533f36" }
+  ],
+  "pigments": [
+    { "id": "pine", "label": "Pine", "hex": "#3f7d6a", "dark": "#255043" },
+    { "id": "ochre", "label": "Ochre", "hex": "#d49142", "dark": "#8c591e" },
+    { "id": "indigo", "label": "Indigo", "hex": "#526aa8", "dark": "#2f416e" }
+  ],
+  "paletteRoles": ["Primary", "Secondary", "Accent"],
+  "relics": [
+    { "id": "amulet", "label": "Amulet", "atk": 0, "def": 1, "spd": -1, "mag": 2 },
+    { "id": "cloak", "label": "Cloak", "atk": 0, "def": 3, "spd": -1, "mag": 0 },
+    { "id": "lantern", "label": "Lantern", "atk": 2, "def": 0, "spd": -1, "mag": 1 },
+    { "id": "visor", "label": "Visor", "atk": 2, "def": 1, "spd": -1, "mag": 0 }
+  ],
+  "classes": [
+    {
+      "id": "warrior",
+      "label": "Warrior",
+      "color": "#b45309",
+      "bg": "#fef3c7",
+      "pick": 2,
+      "baseStats": { "atk": 8, "def": 9, "spd": 5, "mag": 2 },
+      "skills": [
+        { "id": "shield_wall", "label": "Shield Wall", "ap": 1, "tag": "guard", "power": 2, "block": 9, "heal": 0, "buff": 0, "stat": "def" },
+        { "id": "cleave", "label": "Cleave", "ap": 2, "tag": "strike", "power": 14, "block": 0, "heal": 0, "buff": 0, "stat": "atk" },
+        { "id": "taunt", "label": "Taunt", "ap": 1, "tag": "guard", "power": 4, "block": 7, "heal": 0, "buff": 0, "stat": "def" },
+        { "id": "riposte", "label": "Riposte", "ap": 1, "tag": "counter", "power": 9, "block": 4, "heal": 0, "buff": 0, "stat": "atk" }
+      ]
+    },
+    {
+      "id": "ranger",
+      "label": "Ranger",
+      "color": "#15803d",
+      "bg": "#dcfce7",
+      "pick": 3,
+      "baseStats": { "atk": 8, "def": 5, "spd": 9, "mag": 4 },
+      "skills": [
+        { "id": "volley", "label": "Volley", "ap": 2, "tag": "aoe", "power": 12, "block": 0, "heal": 0, "buff": 0, "stat": "atk" },
+        { "id": "mark", "label": "Mark Target", "ap": 1, "tag": "setup", "power": 5, "block": 0, "heal": 0, "buff": 5, "stat": "spd" },
+        { "id": "snare", "label": "Snare", "ap": 1, "tag": "control", "power": 6, "block": 5, "heal": 0, "buff": 0, "stat": "spd" },
+        { "id": "evade", "label": "Evade", "ap": 1, "tag": "dodge", "power": 4, "block": 7, "heal": 0, "buff": 0, "stat": "spd" },
+        { "id": "trap", "label": "Spike Trap", "ap": 2, "tag": "strike", "power": 13, "block": 0, "heal": 0, "buff": 0, "stat": "atk" }
+      ]
+    },
+    {
+      "id": "cleric",
+      "label": "Cleric",
+      "color": "#0369a1",
+      "bg": "#e0f2fe",
+      "pick": 3,
+      "baseStats": { "atk": 4, "def": 7, "spd": 6, "mag": 9 },
+      "skills": [
+        { "id": "mend", "label": "Mend", "ap": 1, "tag": "heal", "power": 2, "block": 0, "heal": 9, "buff": 0, "stat": "mag" },
+        { "id": "bless", "label": "Bless", "ap": 1, "tag": "setup", "power": 2, "block": 0, "heal": 0, "buff": 6, "stat": "mag" },
+        { "id": "sanctuary", "label": "Sanctuary", "ap": 2, "tag": "guard", "power": 0, "block": 12, "heal": 2, "buff": 0, "stat": "def" },
+        { "id": "smite", "label": "Smite", "ap": 2, "tag": "strike", "power": 11, "block": 0, "heal": 0, "buff": 0, "stat": "mag" },
+        { "id": "cleanse", "label": "Cleanse", "ap": 1, "tag": "heal", "power": 3, "block": 3, "heal": 6, "buff": 0, "stat": "mag" }
+      ]
+    },
+    {
+      "id": "mage",
+      "label": "Mage",
+      "color": "#6d28d9",
+      "bg": "#ede9fe",
+      "pick": 4,
+      "baseStats": { "atk": 3, "def": 4, "spd": 7, "mag": 11 },
+      "skills": [
+        { "id": "arc_bolt", "label": "Arc Bolt", "ap": 1, "tag": "strike", "power": 9, "block": 0, "heal": 0, "buff": 0, "stat": "mag" },
+        { "id": "fireball", "label": "Fireball", "ap": 3, "tag": "aoe", "power": 19, "block": 0, "heal": 0, "buff": 0, "stat": "mag" },
+        { "id": "haste", "label": "Haste", "ap": 1, "tag": "setup", "power": 2, "block": 0, "heal": 0, "buff": 5, "stat": "spd" },
+        { "id": "frostbind", "label": "Frostbind", "ap": 2, "tag": "control", "power": 9, "block": 7, "heal": 0, "buff": 0, "stat": "mag" },
+        { "id": "ward", "label": "Arcane Ward", "ap": 1, "tag": "guard", "power": 2, "block": 8, "heal": 0, "buff": 0, "stat": "mag" },
+        { "id": "drain", "label": "Soul Drain", "ap": 2, "tag": "heal", "power": 10, "block": 0, "heal": 5, "buff": 0, "stat": "mag" }
+      ]
+    }
+  ]
+}

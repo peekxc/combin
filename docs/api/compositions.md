@@ -5,8 +5,6 @@ See the [Compositions](../sets/compositions.md) guide for the stars-and-bars div
 === "Python"
 
     ::: combin.composition
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

@@ -56,11 +56,11 @@ $$
     print("Recovered ranks:", pair_rank(coords, method="morton"))
     ```
 
-Unlike finite indexed families, pairing functions act over the countably infinite lattice $\mathbb{N}^2$ without requiring an upfront upper bound $n$. They are foundational in set theory (proving $\lvert \mathbb{N}^2 \rvert = \lvert \mathbb{N} \rvert$ via diagonalization)[^1] and widely used in scientific computing for dynamically growing 2D spatial hash grids, sparse matrix coordinate keys, and cache-oblivious [quadtree](https://en.wikipedia.org/wiki/Quadtree) indexing[^4].
+Unlike finite indexed families, pairing functions act over the countably infinite lattice $\mathbb{N}^2$ without requiring an upfront upper bound $n$. They are foundational in set theory (proving $\lvert \mathbb{N}^2 \rvert = \lvert \mathbb{N} \rvert$ via diagonalization)[^1] and widely used in scientific computing for dynamically growing 2D spatial hash grids, sparse matrix coordinate keys, and cache-oblivious quadtree indexing[^4].
 
 ## Pairing Bijections and Space-Filling Rules
 
-Decomposing $\mathbb{N}^2$ into $\ell_1$ diagonal shells $s = x + y$, $\ell_\infty$ square shells $m = \max(x, y)$, or interleaved binary quadtree cells extends the [indexed family abstraction](../index.md#indexed-family-abstraction) to countably infinite 2D grids:
+Decomposing $\mathbb{N}^2$ into $\ell_1$ diagonal shells $s = x + y$, $\ell_\infty$ square shells $m = \max(x, y)$, or interleaved binary quadtree cells extends the [indexed family abstraction](../sets/index.md#indexed-family-abstraction) to countably infinite 2D grids:
 
 $$
 \begin{aligned}

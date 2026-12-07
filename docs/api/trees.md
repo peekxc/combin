@@ -5,8 +5,6 @@ See the [Trees](../specializations/trees.md) guide for Cayley's formula and Prü
 === "Python"
 
     ::: combin.tree
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

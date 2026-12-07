@@ -593,3 +593,162 @@ class _IndexedArrayView(Iterable[Any]):
             chunk = self.unrank(np.arange(start, stop, dtype=np.uint64))
             for idx in range(stop - start):
                 yield extract_batch_row(chunk, idx)
+
+
+def _normalize_union_parts(
+    parts: tuple[IndexedFamily | Sequence[IndexedFamily], ...],
+) -> tuple[IndexedFamily, ...]:
+    if (
+        len(parts) == 1
+        and isinstance(parts[0], Sequence)
+        and not isinstance(parts[0], IndexedFamily)
+    ):
+        resolved = tuple(parts[0])
+    else:
+        resolved = tuple(p for p in parts if isinstance(p, IndexedFamily))
+        ensure(
+            len(resolved) == len(parts),
+            "DisjointUnion parts must satisfy IndexedFamily",
+        )
+    ensure(len(resolved) >= 1, "DisjointUnion requires at least one part")
+    all_valid = all(isinstance(p, IndexedFamily) for p in resolved)
+    ensure(all_valid, "DisjointUnion parts must satisfy IndexedFamily")
+    return resolved
+
+
+class DisjointUnion(Iterable[NDArray[np.int64]]):
+    """Lazy indexed disjoint union over heterogeneous combinatorial families.
+
+    This class concatenates the rank ranges of one or more
+    [IndexedFamily][combin.utility.IndexedFamily] views end-to-end without
+    materializing their elements. Each element is represented as a two-column
+    coordinate `(part_idx, local_rank)`, allowing uneven families with different
+    internal shapes to compose inside higher-order views such as
+    [CartesianProduct][combin.product.CartesianProduct] and
+    [Combinations][combin.combinatorial.Combinations].
+
+    Args:
+        *parts: One or more `IndexedFamily` views, or a single sequence of views.
+        batch_size: Default chunk size used when iterating with `batched()`.
+    """
+
+    def __init__(
+        self,
+        *parts: IndexedFamily | Sequence[IndexedFamily],
+        batch_size: int = 1024,
+    ) -> None:
+        ensure(batch_size >= 1, "batch_size must be at least 1")
+        self.parts: tuple[IndexedFamily, ...] = _normalize_union_parts(parts)
+        raw_sizes = [len(p) for p in self.parts]
+        total = sum(raw_sizes)
+        ensure(total < (1 << 64), "DisjointUnion cardinality exceeds 64-bit uint64")
+        self.sizes: NDArray[np.uint64] = np.array(raw_sizes, dtype=np.uint64)
+        self.offsets: NDArray[np.uint64] = np.zeros(
+            len(self.parts) + 1, dtype=np.uint64
+        )
+        np.cumsum(self.sizes, out=self.offsets[1:])
+        self._total: int = total
+        self.batch_size: int = batch_size
+
+    def __len__(self) -> int:
+        return self._total
+
+    def __repr__(self) -> str:
+        return f"DisjointUnion(parts={len(self.parts)}, total={self._total})"
+
+    def unrank(self, ranks: ArrayLike) -> NDArray[np.int64]:
+        """Map a scalar rank or 1D rank array to `(part_idx, local_rank)` coordinates."""
+        r_arr, is_scalar = prepare_ranks(ranks, self._total)
+        if r_arr.size == 0:
+            return np.empty((0, 2), dtype=np.int64)
+        part_idx = np.searchsorted(self.offsets[1:], r_arr, side="right").astype(
+            np.int64
+        )
+        local_rank = (r_arr - self.offsets[part_idx]).astype(np.int64)
+        out = np.column_stack([part_idx, local_rank])
+        return out[0] if is_scalar else out
+
+    def _parse_coords(self, items: Any) -> tuple[NDArray[np.int64] | None, bool]:
+        try:
+            arr = np.asarray(items)
+        except ValueError:
+            return None, True
+        if arr.ndim not in (1, 2) or not np.issubdtype(arr.dtype, np.integer):
+            return None, True
+        is_single = arr.ndim == 1
+        mat = arr.reshape(1, -1) if is_single else arr
+        if mat.shape[1] != 2:
+            return None, is_single
+        return np.ascontiguousarray(mat, dtype=np.int64), is_single
+
+    def rank(self, items: Any) -> int | NDArray[np.uint64]:
+        """Map `(part_idx, local_rank)` coordinates back to global union ranks."""
+        mat, is_single = self._parse_coords(items)
+        ensure(
+            mat is not None, "items must have shape (2,) or (m, 2) with integer dtype"
+        )
+        assert mat is not None
+        if mat.shape[0] == 0:
+            return np.empty(0, dtype=np.uint64)
+        part_idx = mat[:, 0]
+        local_rank = mat[:, 1]
+        in_parts = bool(np.all((part_idx >= 0) & (part_idx < len(self.parts))))
+        ensure(in_parts, "part index out of bounds")
+        in_local = bool(
+            np.all(
+                (local_rank >= 0)
+                & (local_rank.astype(np.uint64) < self.sizes[part_idx])
+            )
+        )
+        ensure(in_local, "local rank out of bounds for its part")
+        out = self.offsets[part_idx] + local_rank.astype(np.uint64)
+        return int(out[0]) if is_single else out
+
+    def check(self, items: Any) -> bool:
+        """Return whether all `(part_idx, local_rank)` coordinates lie in the union."""
+        mat, _ = self._parse_coords(items)
+        if mat is None or mat.shape[0] == 0 or self._total == 0:
+            return False
+        part_idx = mat[:, 0]
+        local_rank = mat[:, 1]
+        if not bool(np.all((part_idx >= 0) & (part_idx < len(self.parts)))):
+            return False
+        return bool(
+            np.all(
+                (local_rank >= 0)
+                & (local_rank.astype(np.uint64) < self.sizes[part_idx])
+            )
+        )
+
+    def decode(self, rank: int) -> tuple[int, Any]:
+        """Unrank a single integer into `(part_idx, decoded_part_element)`."""
+        part_idx, local_rank = self.unrank(rank).tolist()
+        return int(part_idx), self.parts[int(part_idx)].unrank(int(local_rank))
+
+    def _materialize_all(self) -> NDArray[np.int64]:
+        return self.unrank(np.arange(self._total, dtype=np.uint64))
+
+    def __array__(
+        self,
+        dtype: DTypeLike | None = None,
+        copy: bool | None = None,
+    ) -> NDArray[Any]:
+        """Materialize all `(part_idx, local_rank)` coordinates as an `(N, 2)` array."""
+        return materialize_as_ndarray(
+            self._materialize_all, self._total, dtype=dtype, copy=copy
+        )
+
+    def __getitem__(self, key: int | slice | ArrayLike) -> Any:
+        return view_getitem(key, self._total, self.unrank, self._materialize_all)
+
+    def __contains__(self, item: Any) -> bool:
+        return self.check(item)
+
+    def batched(self, batch_size: int | None = None) -> Iterator[NDArray[np.int64]]:
+        """Yield consecutive rank-ordered batches of `(part_idx, local_rank)` rows."""
+        size = self.batch_size if batch_size is None else batch_size
+        return iter_batches(self._total, size, self.unrank)
+
+    def __iter__(self) -> Iterator[NDArray[np.int64]]:
+        for chunk in self.batched(self.batch_size):
+            yield from chunk

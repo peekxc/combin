@@ -5,8 +5,6 @@ See the [Balanced Sequences](../sets/balseq.md) guide for Dyck paths and ballot 
 === "Python"
 
     ::: combin.balseq
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

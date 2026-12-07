@@ -34,11 +34,22 @@ Rather than introducing a separate number system, `combin` maps all $\left(\!\bi
     print("Unranked:\n", multiset_unrank(ranks, k=k, n=n, order="colex"))
     ```
 
-In algebra, statistics, and statistical mechanics, $k$-multisets index degree-$k$ homogeneous monomials in $n$ variables, [bootstrap resampling](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)) draws of size $k$, and [Bose–Einstein occupancy states](https://en.wikipedia.org/wiki/Bose%E2%80%93Einstein_statistics) of $k$ indistinguishable bosons across $n$ quantum states. For $k = 2$, 2-multisets $(i, j)$ with $0 \le i \le j < n$ index the $\binom{n + 1}{2}$ upper-triangular entries of a symmetric $n \times n$ matrix *including* the main diagonal.
+=== "Views"
+
+    ```python exec="on" source="above" result="console"
+    from combin import Multisets
+
+    view = Multisets(["a", "b", "c"], k=3, batch_size=4, order="lex")
+    print(f"Total: {len(view)}, first: {view[0]}, last: {view[-1]}")
+    print("Slice view[2:5]:\n", view[2:5])
+    print("Batch shapes:", [b.shape for b in view.batched()])
+    ```
+
+In algebra, statistics, and statistical mechanics, $k$-multisets index degree-$k$ homogeneous monomials in $n$ variables, bootstrap resampling draws of size $k$, and [Bose–Einstein occupancy states](https://en.wikipedia.org/wiki/Bose%E2%80%93Einstein_statistics) of $k$ indistinguishable bosons across $n$ quantum states. For $k = 2$, 2-multisets $(i, j)$ with $0 \le i \le j < n$ index the $\binom{n + 1}{2}$ upper-triangular entries of a symmetric $n \times n$ matrix *including* the main diagonal.
 
 ## The Shift Bijection to Combinations
 
-Adding the 0-based coordinate index $i \in \{0, \dots, k - 1\}$ to each entry $m_i$ turns a non-decreasing $k$-multiset into a strictly increasing $k$-combination in $\{0, \dots, n + k - 2\}$. This shift extends the [indexed family abstraction](../index.md#indexed-family-abstraction) to combinations with replacement[^1]:
+Adding the 0-based coordinate index $i \in \{0, \dots, k - 1\}$ to each entry $m_i$ turns a non-decreasing $k$-multiset into a strictly increasing $k$-combination in $\{0, \dots, n + k - 2\}$. This shift extends the [indexed family abstraction](../sets/index.md#indexed-family-abstraction) to combinations with replacement[^1]:
 
 $$
 \begin{aligned}
@@ -52,7 +63,7 @@ $$
 | Name | Operation | Function |
 | :--- | :--- | :--- |
 | **Count** | $(n, k) \mapsto \binom{n + k - 1}{k}$ | [`multiset_count`][combin.combinatorial.multiset_count] |
-| **Enumerate** | $\left(\!\binom{X}{k}\!\right) \mapsto (m_0, \dots, m_{N-1})$ | [`multiset_enum`][combin.combinatorial.multiset_enum], [`multisets`][combin.combinatorial.multisets] |
+| **Enumerate** | $\left(\!\binom{X}{k}\!\right) \mapsto (m_0, \dots, m_{N-1})$ | [`multiset_enum`][combin.combinatorial.multiset_enum], [`multisets`][combin.combinatorial.multisets], [`Multisets`][combin.combinatorial.Multisets] |
 | **Rank** | $\left(\!\binom{X}{k}\!\right) \to \{0, \dots, N - 1\}$ | [`multiset_rank`][combin.combinatorial.multiset_rank] |
 | **Unrank** | $\{0, \dots, N - 1\} \to \left(\!\binom{X}{k}\!\right)$ | [`multiset_unrank`][combin.combinatorial.multiset_unrank] |
 | **Successor** | $(m, r) \mapsto (\operatorname{next}(m), r + 1)$ | [`multiset_successor`][combin.combinatorial.multiset_successor] |

@@ -34,11 +34,22 @@ Unlike [integer partitions](partitions.md) (where summands are unordered), compo
     print("Unranked:\n", comp_unrank(ranks, n=n, k=k, order="colex"))
     ```
 
-Weak compositions enumerate occupancy counts of $n$ indistinguishable items placed into $k$ distinguishable bins, lattice points on a $(k - 1)$-dimensional [simplex grid](https://en.wikipedia.org/wiki/Simplex), [multinomial expansion](https://en.wikipedia.org/wiki/Multinomial_theorem) exponents $(x_0 + \dots + x_{k-1})^n$, and multivariate polynomial monomials $x_0^{a_0} \cdots x_{k-1}^{a_{k-1}}$ of total degree $n$.
+=== "Views"
+
+    ```python exec="on" source="above" result="console"
+    from combin import Compositions
+
+    view = Compositions(3, k=3, batch_size=4, order="lex")
+    print(f"Total: {len(view)}, first: {view[0]}, last: {view[-1]}")
+    print("Slice view[2:5]:\n", view[2:5])
+    print("Batch shapes:", [b.shape for b in view.batched()])
+    ```
+
+Weak compositions enumerate occupancy counts of $n$ indistinguishable items placed into $k$ distinguishable bins, lattice points on a $(k - 1)$-dimensional simplex grid, multinomial expansion exponents $(x_0 + \dots + x_{k-1})^n$, and multivariate polynomial monomials $x_0^{a_0} \cdots x_{k-1}^{a_{k-1}}$ of total degree $n$.
 
 ## The Stars-and-Bars Bijection to Combinations
 
-Arranging $n$ indistinguishable stars (`*`) and $k - 1$ dividing bars (`|`) in $n + k - 1$ slots places the bars at a strictly increasing $(k - 1)$-combination $0 \le c_0 < c_1 < \dots < c_{k-2} < n + k - 1$. This divider map reduces the [indexed family abstraction](../index.md#indexed-family-abstraction) over weak compositions in closed form to the combinadic kernels in [Combinations](combinations.md)[^1]:
+Arranging $n$ indistinguishable stars (`*`) and $k - 1$ dividing bars (`|`) in $n + k - 1$ slots places the bars at a strictly increasing $(k - 1)$-combination $0 \le c_0 < c_1 < \dots < c_{k-2} < n + k - 1$. This divider map reduces the [indexed family abstraction](index.md#indexed-family-abstraction) over weak compositions in closed form to the combinadic kernels in [Combinations](combinations.md)[^1]:
 
 $$
 \begin{aligned}
@@ -52,7 +63,7 @@ $$
 | Name | Operation | Function |
 | :--- | :--- | :--- |
 | **Count** | $\mathcal{W}(n, k) \mapsto \binom{n + k - 1}{k - 1}$ | [`comp_count`][combin.composition.comp_count] |
-| **Enumerate** | $\mathcal{W}(n, k) \mapsto (a_0, \dots, a_{N-1})$ | [`comp_enum`][combin.composition.comp_enum], [`comps`][combin.composition.comps] |
+| **Enumerate** | $\mathcal{W}(n, k) \mapsto (a_0, \dots, a_{N-1})$ | [`comp_enum`][combin.composition.comp_enum], [`comps`][combin.composition.comps], [`Compositions`][combin.composition.Compositions] |
 | **Rank** | $\mathcal{W}(n, k) \to \{0, \dots, N - 1\}$ | [`comp_rank`][combin.composition.comp_rank] |
 | **Unrank** | $\{0, \dots, N - 1\} \to \mathcal{W}(n, k)$ | [`comp_unrank`][combin.composition.comp_unrank] |
 | **Successor** | $(a, r) \mapsto (\operatorname{next}(a), r + 1)$ | [`comp_successor`][combin.composition.comp_successor] |

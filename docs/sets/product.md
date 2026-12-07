@@ -54,15 +54,15 @@ Identifying each finite factor $X_i$ of size $n_i = \lvert X_i \rvert$ with $\{0
     print("Slice view[2:5]:\n", view[2:5])
     ```
 
-Cartesian products and mixed-radix indexing underpin [multi-dimensional array addressing](https://en.wikipedia.org/wiki/Row-_and_column-major_order), [factorial design of experiments](https://en.wikipedia.org/wiki/Factorial_experiment), hyperparameter grid search, and mechanical odometer counters.
+Cartesian products and mixed-radix indexing underpin multi-dimensional array addressing, factorial experimental designs, hyperparameter grid search, and mechanical odometer counters.
 
 ## Mixed-Radix Ranking and Gray Order
 
-In a mixed-radix number system with bounds $d = (n_0, n_1, \dots, n_{k-1}) \in \mathbb{N}_{\ge 1}^k$, each coordinate $x_i \in \{0, \dots, n_i - 1\}$ acts as a digit with radix $n_i$ and positional stride $S_i$[^1], realizing the [indexed family abstraction](../index.md#indexed-family-abstraction) over product spaces:
+In a mixed-radix number system with bounds $d = (n_0, n_1, \dots, n_{k-1}) \in \mathbb{N}_{\ge 1}^k$, each coordinate $x_i \in \{0, \dots, n_i - 1\}$ acts as a digit with radix $n_i$ and positional stride $S_i$[^1], realizing the [indexed family abstraction](index.md#indexed-family-abstraction) over the product grid $\mathcal{G}(d)$:
 
 $$
 \begin{aligned}
-N &= \lvert \mathcal{P}(d) \rvert = \prod_{i=0}^{k-1} n_i && \text{(product cardinality)} \\
+N &= \lvert \mathcal{G}(d) \rvert = \prod_{i=0}^{k-1} n_i && \text{(product cardinality)} \\
 \operatorname{rank}_{\text{lex}}(x; d) &= \sum_{i=0}^{k-1} x_i \prod_{m=i+1}^{k-1} n_m && \text{(lex / row-major rank)} \\
 \operatorname{rank}_{\text{colex}}(x; d) &= \sum_{i=0}^{k-1} x_i \prod_{m=0}^{i-1} n_m && \text{(colex / column-major rank)} \\
 g_i &= \begin{cases} x_i, & q_i \text{ even}, \\ (n_i - 1) - x_i, & q_i \text{ odd}, \end{cases} \quad q_i = \left\lfloor \frac{r}{\prod_{m=i}^{k-1} n_m} \right\rfloor && \text{(reflected mixed-radix Gray)}
@@ -71,12 +71,12 @@ $$
 
 | Name | Operation | Function |
 | :--- | :--- | :--- |
-| **Count** | $\mathcal{P}(d) \mapsto \prod_{i=0}^{k-1} n_i$ | [`product_count`][combin.product.product_count] |
-| **Enumerate** | $\mathcal{P}(d) \mapsto (x_0, \dots, x_{N-1})$ | [`product_enum`][combin.product.product_enum], [`products`][combin.product.products], [`CartesianProduct`][combin.product.CartesianProduct] |
-| **Rank** | $\mathcal{P}(d) \to \{0, \dots, N - 1\}$ | [`product_rank`][combin.product.product_rank] |
-| **Unrank** | $\{0, \dots, N - 1\} \to \mathcal{P}(d)$ | [`product_unrank`][combin.product.product_unrank] |
+| **Count** | $\mathcal{G}(d) \mapsto \prod_{i=0}^{k-1} n_i$ | [`product_count`][combin.product.product_count] |
+| **Enumerate** | $\mathcal{G}(d) \mapsto (x_0, \dots, x_{N-1})$ | [`product_enum`][combin.product.product_enum], [`products`][combin.product.products], [`CartesianProduct`][combin.product.CartesianProduct] |
+| **Rank** | $\mathcal{G}(d) \to \{0, \dots, N - 1\}$ | [`product_rank`][combin.product.product_rank] |
+| **Unrank** | $\{0, \dots, N - 1\} \to \mathcal{G}(d)$ | [`product_unrank`][combin.product.product_unrank] |
 | **Successor** | $(x, r) \mapsto (\operatorname{next}(x), r + 1)$ | [`product_successor`][combin.product.product_successor] |
-| **Validate** | $x \mapsto [x \in \mathcal{P}(d)]$ | [`product_check`][combin.product.product_check] |
+| **Validate** | $x \mapsto [x \in \mathcal{G}(d)]$ | [`product_check`][combin.product.product_check] |
 
 === "Lexicographical"
 

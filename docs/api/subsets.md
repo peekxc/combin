@@ -5,8 +5,6 @@ See the [Subsets](../sets/subsets.md) guide for binary indicator representations
 === "Python"
 
     ::: combin.subsets
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

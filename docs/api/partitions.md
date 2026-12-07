@@ -5,8 +5,6 @@ See the [Partitions](../sets/partitions.md) guide for Restricted Standard Form a
 === "Python"
 
     ::: combin.partition
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

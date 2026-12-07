@@ -1,12 +1,12 @@
 # Protocols & Types
 
-Shared structural protocols, scalar aliases, TypedArray input unions, ordering string literals, and flat row-major matrix wrappers used across `combin`.
+Shared structural protocols, disjoint-union combinators, TypedArray input unions, ordering string literals, and flat row-major matrix wrappers used across `combin`. See [Indexed Families](../sets/index.md) for the shared interface and [RPG 1: Characters](../applications/character_creator.md) for composing lazy views with `DisjointUnion`.
 
 === "Python"
 
     ::: combin.utility.IndexedFamily
-        options:
-          force_inspection: false
+
+    ::: combin.utility.DisjointUnion
 
 === "TypeScript (WASM)"
 

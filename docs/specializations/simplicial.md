@@ -19,7 +19,8 @@ Labeling an $n$-vertex set $V$ by $0 < 1 < \dots < n - 1$ induces a canonical or
     print(f"Simplex {simplex} (colex rank {r}) boundary faces:")
     for i, fr in enumerate(face_ranks):
         sign = "+" if i % 2 == 0 else "-"
-        print(f"  face {i} ({sign}1): rank = {fr:2d} -> {comb_unrank(int(fr), 3)}")
+        fv = comb_unrank(int(fr), k=3, order="colex")
+        print(f"  face {i} ({sign}1): rank = {fr:2d} -> {fv}")
     ```
 
 === "Lexicographical"
@@ -37,7 +38,7 @@ Labeling an $n$-vertex set $V$ by $0 < 1 < \dots < n - 1$ induces a canonical or
         print(f"  face {i} ({sign}1): rank = {fr:2d} -> {fv}")
     ```
 
-Evaluating boundary faces directly in combinadic rank space avoids materializing intermediate vertex tuples and eliminates explicit simplex-to-face pointer graphs when building [sparse simplicial complexes](../applications/sparse_complexes.md), [discrete exterior calculus](https://en.wikipedia.org/wiki/Discrete_exterior_calculus) differential operators, and [Hodge Laplacians](https://en.wikipedia.org/wiki/Discrete_Laplace_operator)[^1].
+Evaluating boundary faces directly in combinadic rank space avoids materializing intermediate vertex tuples and eliminates explicit simplex-to-face pointer graphs when building [sparse simplicial complexes](../applications/sparse_complexes.md), discrete exterior calculus differential operators, and Hodge Laplacians[^1].
 
 ## Rank-Space Simplicial Boundary Operator
 

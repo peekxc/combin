@@ -5,13 +5,21 @@ build-backend = "maturin"
 [project]
 name = "combin"
 version = "0.2.0"
+description = "Fast, vectorized combinatorial number systems and indexed families backed by Rust."
 readme = "README.md"
 classifiers = [
     "Intended Audience :: Science/Research",
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Mathematics",
 ]
 authors = [
     { name = "Matt Piekenbrock", email = "matt.piekenbrock@gmail.com" }
@@ -21,6 +29,12 @@ dependencies = [
     "numpy",
 ]
 license = { file = "LICENSE" }
+
+[project.urls]
+Homepage = "https://peekxc.github.io/combin/"
+Documentation = "https://peekxc.github.io/combin/"
+Repository = "https://github.com/peekxc/combin"
+Issues = "https://github.com/peekxc/combin/issues"
 
 [dependency-groups]
 test = ["pytest", "coverage"]
@@ -45,6 +59,7 @@ manifest-path = "crates/combin-py/Cargo.toml"
 python-source = "src"
 module-name = "combin._core"
 features = ["pyo3/extension-module"]
+strip = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
@@ -69,9 +84,3 @@ layers = [
     "combin.balseq | combin.composition | combin.pairing | combin.partition | combin.permutations | combin.product | combin.special | combin.tree",
     "combin.utility",
 ]
-
-[tool.cibuildwheel]
-test-requires = ["pytest", "pytest-cov", "pytest-benchmark", "coverage"]
-test-command = "python -m pytest {package}/tests/ --cov={package} --benchmark-skip"
-build-verbosity = 1
-skip = "cp36-* pp* cp37-* *_ppc64le *_i686 *_s390x *-musllinux*" # todo: revisit musllinux

@@ -8,27 +8,36 @@ $$
 
 The number of balanced sequences of length $2n$ is the $n$-th [**Catalan number**](https://en.wikipedia.org/wiki/Catalan_number) $C_n = \frac{1}{n + 1}\binom{2n}{n}$, and ballot lattice path counting maps $\mathcal{D}_n$ bijectively to lexicographical ranks $r \in \{0, 1, \dots, C_n - 1\}$.
 
-```python exec="on" source="above" result="console"
-import numpy as np
-from combin import bal_seq_count, bal_seq_rank, bal_seq_unrank
+=== "Lexicographical"
 
-n = 3
-total = bal_seq_count(n)
-print(f"All C_{n} = {total} balanced sequences of length {2 * n}:")
+    ```python exec="on" source="above" result="console"
+    from combin import bal_seq_count, bal_seq_rank, bal_seqs
 
-# Batch-unrank all C_3 = 5 balanced sequences at once
-seqs = bal_seq_unrank(np.arange(total), n)
-for r, seq in enumerate(seqs):
-    brackets = "".join("(" if b == 0 else ")" for b in seq)
-    print(f"  rank {r}: {seq}  {brackets}")
-print("Recovered ranks:", bal_seq_rank(seqs, n=n))
-```
+    n = 3
+    seqs = bal_seqs(n)
+    print(f"All C_{n} = {bal_seq_count(n)} balanced sequences of length {2 * n}:")
+    for r, seq in enumerate(seqs):
+        brackets = "".join("(" if b == 0 else ")" for b in seq)
+        print(f"  rank {r}: {seq}  {brackets}")
+    print("Recovered ranks:", bal_seq_rank(seqs, n=n))
+    ```
 
-Balanced sequences are isomorphic to hundreds of Catalan-enumerated structures across computer science and combinatorics, including matched parenthesis expressions in recursive-descent parsers, ordered [full binary trees](https://en.wikipedia.org/wiki/Binary_tree) with $n + 1$ leaves, monotonic [lattice paths](https://en.wikipedia.org/wiki/Lattice_path) not crossing the diagonal, [polygon triangulations](https://en.wikipedia.org/wiki/Polygon_triangulation) of a convex $(n + 2)$-gon, and [stack-sortable permutations](https://en.wikipedia.org/wiki/Stack-sortable_permutation)[^1].
+=== "Views"
+
+    ```python exec="on" source="above" result="console"
+    from combin import BalancedSequences
+
+    view = BalancedSequences(3, batch_size=3)
+    print(f"Total: {len(view)}, first: {view[0]}, last: {view[-1]}")
+    print("Slice view[1:4]:\n", view[1:4])
+    print("Batch shapes:", [b.shape for b in view.batched()])
+    ```
+
+Balanced sequences are isomorphic to hundreds of Catalan-enumerated structures across computer science and combinatorics, including matched parenthesis expressions in recursive-descent parsers, ordered full binary trees with $n + 1$ leaves, monotonic lattice paths not crossing the diagonal, polygon triangulations of a convex $(n + 2)$-gon, and stack-sortable permutations[^1].
 
 ## Catalan Enumeration and Ballot Lattice Ranking
 
-Viewing a prefix $(t_0, \dots, t_{x-1})$ of length $x$ as a lattice walk from $(0, 0)$ to $(x, y)$ at height $y = \sum_{i=0}^{x-1} (1 - 2t_i) \ge 0$, we can use [André's reflection principle](https://en.wikipedia.org/wiki/Reflection_principle) to count the valid Dyck completions $M(n, x, y)$ from $(x, y)$ to $(2n, 0)$[^1], realizing the [indexed family abstraction](../index.md#indexed-family-abstraction) over $\mathcal{D}_n$:
+Viewing a prefix $(t_0, \dots, t_{x-1})$ of length $x$ as a lattice walk from $(0, 0)$ to $(x, y)$ at height $y = \sum_{i=0}^{x-1} (1 - 2t_i) \ge 0$, we can use [André's reflection principle](https://en.wikipedia.org/wiki/Reflection_principle) to count the valid Dyck completions $M(n, x, y)$ from $(x, y)$ to $(2n, 0)$[^1], realizing the [indexed family abstraction](index.md#indexed-family-abstraction) over $\mathcal{D}_n$:
 
 $$
 \begin{aligned}
@@ -41,7 +50,7 @@ $$
 | Name | Operation | Function |
 | :--- | :--- | :--- |
 | **Count** | $\mathcal{D}_n \mapsto C_n$ | [`bal_seq_count`][combin.balseq.bal_seq_count], [`mountain`][combin.balseq.mountain] |
-| **Enumerate** | $\mathcal{D}_n \mapsto (t_0, \dots, t_{C_n - 1})$ | [`bal_seq_enum`][combin.balseq.bal_seq_enum], [`bal_seqs`][combin.balseq.bal_seqs] |
+| **Enumerate** | $\mathcal{D}_n \mapsto (t_0, \dots, t_{C_n - 1})$ | [`bal_seq_enum`][combin.balseq.bal_seq_enum], [`bal_seqs`][combin.balseq.bal_seqs], [`BalancedSequences`][combin.balseq.BalancedSequences] |
 | **Rank** | $\mathcal{D}_n \to \{0, \dots, C_n - 1\}$ | [`bal_seq_rank`][combin.balseq.bal_seq_rank] |
 | **Unrank** | $\{0, \dots, C_n - 1\} \to \mathcal{D}_n$ | [`bal_seq_unrank`][combin.balseq.bal_seq_unrank] |
 | **Successor** | $(t, r) \mapsto (\operatorname{next}(t), r + 1)$ | [`bal_seq_successor`][combin.balseq.bal_seq_successor] |

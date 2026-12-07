@@ -5,8 +5,6 @@ See the [Permutations](../sets/permutations.md) and [Arrangements](../specializa
 === "Python"
 
     ::: combin.permutations
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

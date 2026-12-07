@@ -5,8 +5,6 @@ See the [Pairing](../specializations/pairing.md) guide for Cantor, Szudzik, Rose
 === "Python"
 
     ::: combin.pairing
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

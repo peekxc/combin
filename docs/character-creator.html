@@ -3,476 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Character Index — A combinatorial playground</title>
+<title>RPG Playground — combin-wasm</title>
+<link rel="stylesheet" href="./stylesheets/styles.css">
 <style>
-:root{color-scheme:light;--ink:#202c35;--muted:#667783;--paper:#f5f7f9;--line:#dce3e9;--accent:#24685c;--pale:#e6f2ed}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--paper);color:var(--ink)}
-main{width:min(1080px,100%);margin:auto;padding:32px 20px 56px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:26px}
-.eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
-h1{font-size:clamp(26px,4vw,40px);line-height:1.05;letter-spacing:-.045em;margin:6px 0 8px}
-p{margin:0;color:var(--muted)}button,input,select{font:inherit;color:inherit}
-button,select,input{border:1px solid var(--line);border-radius:8px;background:white}
-button{cursor:pointer;font-weight:650;padding:8px 11px}button:hover{border-color:var(--accent);color:var(--accent)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #76bcac;outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:white}button.primary:hover{background:#175247}
-.workspace{display:grid;grid-template-columns:minmax(310px,.95fr) minmax(360px,1.2fr);gap:20px;align-items:start}
-.panel{background:white;border:1px solid var(--line);border-radius:18px;overflow:hidden}
-.preview{position:sticky;top:16px}
-.stage{position:relative;background:#e7efec;padding:10px 12px 0;overflow:hidden;display:flex;justify-content:center}
-.stage svg{width:100%;max-width:370px;display:block}
-.stage-label{position:absolute;top:18px;left:20px;font-size:12px;font-weight:800;color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
-.character-data{padding:18px 20px 20px}
-.count-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted)}
-.count{font-size:23px;font-weight:750;letter-spacing:-.04em;color:var(--ink)}
-.code-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;margin:14px 0 5px}
-.tuple-pill{font-family:ui-monospace,monospace;font-size:12px;font-weight:600;color:var(--accent);background:var(--pale);border:1px solid #b5d8ce;border-radius:999px;padding:2px 9px}
-.code-row{display:flex;gap:6px}#character-id{width:100%;min-width:0;padding:8px 10px;font-family:ui-monospace,monospace;font-size:18px;font-weight:600;letter-spacing:.03em}
-.slider-row{display:flex;align-items:center;gap:10px;margin-top:9px}
-#rank-slider{width:100%;accent-color:var(--accent);cursor:pointer;border:0;background:transparent;padding:0}
-.stratum-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
-.stratum-btn{padding:4px 9px;font-size:12px;font-weight:650;border-radius:999px}
-.stratum-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:white}
-.hint{font-size:13px;color:var(--muted);margin-top:7px}
-#notice{min-height:20px;color:var(--accent)}
-.header-actions{display:flex;align-items:center;gap:8px}
-.wasm-badge{font-family:ui-monospace,monospace;font-size:11px;font-weight:650;color:var(--accent);background:var(--pale);border:1px solid #b5d8ce;border-radius:999px;padding:4px 10px;white-space:nowrap}
-body.embedded main{padding:14px 14px 20px}
-body.embedded header{margin-bottom:14px}
-body.embedded header .eyebrow,body.embedded header h1,body.embedded header p{display:none}
-body.embedded footer{margin-top:12px}
-.controls{display:grid;gap:12px}
-.family{padding:15px 18px}
-.family-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.family-name{font-weight:750;letter-spacing:-.025em;font-size:19px}
-.math{color:var(--muted);font-family:ui-monospace,monospace;font-size:12px;font-weight:500}
-.rank-box{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px;color:var(--muted)}
-.rank-box label{font-weight:600}.rank-box input{width:63px;padding:5px 7px;font-family:ui-monospace,monospace;font-size:15px}
-.product{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.product label{font-size:13px;font-weight:650;color:var(--muted)}
-.product select{display:block;margin-top:4px;width:100%;padding:8px 6px;font-size:14px}
-.options{display:flex;flex-wrap:wrap;gap:7px}
-.option{font-size:14px;font-weight:600;padding:6px 10px;display:flex;align-items:center;gap:5px}
-.option[aria-pressed="true"]{border-color:#66a89a;color:#17584e;background:var(--pale)}
-.option svg,.item svg{width:23px;height:23px;flex-shrink:0}
-.perm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.item{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:7px;font-size:14px;font-weight:650}
-.swap{padding:5px 8px;font-size:18px;font-weight:400}
-footer{font-size:13px;color:var(--muted);margin-top:20px}
-footer code{font-size:12px;color:var(--ink)}
-@media(max-width:780px){main{padding:20px 12px 40px}header{align-items:flex-start;flex-direction:column}.workspace{grid-template-columns:1fr}.preview{position:static}.stage svg{max-width:310px}.family{padding:14px}.product select{font-size:13px}}
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.55 Inter, system-ui, -apple-system, sans-serif;
+    background: #f5f7f9;
+    color: #0f172a;
+  }
+  main { width: min(1100px, 100%); margin: auto; padding: 26px 18px 48px; }
+  .standalone-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+    gap: 14px; margin-bottom: 18px;
+  }
+  .standalone-head h1 { margin: 4px 0 4px; font-size: clamp(24px, 3.6vw, 34px); letter-spacing: -0.035em; line-height: 1.1; }
+  .standalone-head p { margin: 0; color: #475569; font-size: 14px; }
+  .tab-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab-btn {
+    border: 1px solid rgba(148, 163, 184, 0.45); background: #fff; color: #334155;
+    border-radius: 999px; padding: 6px 14px; font: 600 13px/1.2 inherit; cursor: pointer;
+  }
+  .tab-btn[aria-selected="true"] {
+    background: #ea580c; border-color: #ea580c; color: #fff;
+  }
+  .tab-pane[hidden] { display: none; }
 </style>
 </head>
 <body>
 <main>
-<header><div><div class="eyebrow">Combinatorial playground · combin-wasm</div><h1>Character Index</h1><p>Customize an adventurer, scrub through all 25,920 global ranks, or sample stratified subspaces live in Rust/WebAssembly.</p></div><div class="header-actions"><span class="wasm-badge" id="wasm-status">Loading WASM…</span><button class="primary" id="random">Random character</button></div></header>
-<div class="workspace">
-<section class="panel preview" aria-label="Character preview">
-<div class="stage"><span class="stage-label">Your adventurer</span>
-<svg viewBox="0 0 340 390" role="img" aria-label="Your customizable cartoon adventurer" id="avatar" xmlns="http://www.w3.org/2000/svg">
-<defs>
-<symbol id="moon" viewBox="0 0 24 24"><path d="M19 16.5A9 9 0 0 1 7.5 4.3 9.2 9.2 0 1 0 19 16.5Z" fill="#b7adef" stroke="#554c85" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-<symbol id="leaf" viewBox="0 0 24 24"><path d="M4 19C0 6 12 3 21 3c0 10-5 18-17 16Z" fill="#a5d39a" stroke="#406b43" stroke-width="1.5"/><path d="m3 21 14-13" stroke="#406b43" stroke-width="1.5" stroke-linecap="round"/></symbol>
-<symbol id="flame" viewBox="0 0 24 24"><path d="M12 2c4 5 2 7 6 10 6 8-5 15-12 8-5-5 1-8 2-12 1 3 2 4 3 4 2-4 0-7 1-10Z" fill="#eb9467" stroke="#9a4a32" stroke-width="1.4" stroke-linejoin="round"/></symbol>
-<symbol id="wave" viewBox="0 0 24 24"><path d="M2 16C7 4 14 2 18 10c-5-2-7 6-2 7 3 1 4-2 6-2v5H2Z" fill="#8ec9df" stroke="#3b7288" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-<symbol id="spark" viewBox="0 0 24 24"><path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Z" fill="#f5ce74" stroke="#9b7134" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-<symbol id="key" viewBox="0 0 24 24"><circle cx="7" cy="7" r="4.5" fill="#f3ce79" stroke="#805e32" stroke-width="1.8"/><path d="m10.5 10.5 10 10m-4-4 3-3m-6 0 3-3" fill="none" stroke="#805e32" stroke-width="3" stroke-linecap="round"/></symbol>
-<symbol id="potion" viewBox="0 0 24 24"><path d="M9 3h6v6l5 7a4 4 0 0 1-3.5 5h-9A4 4 0 0 1 4 16l5-7Z" fill="#dfece9" stroke="#52626a" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 15h12l2 3-2 3H6l-2-3Z" fill="#a98acb"/><path d="M8 3h8" stroke="#805e32" stroke-width="3" stroke-linecap="round"/></symbol>
-<symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#fff1c7" stroke="#805e32" stroke-width="2"/><path d="m16 6-3 7-5 5 2-7Z" fill="#bd5f4b" stroke="#805e32" stroke-linejoin="round"/></symbol>
-</defs>
-<circle cx="170" cy="177" r="131" fill="#d4e5df"/>
-<circle cx="170" cy="177" r="111" fill="none" stroke="#b3d0c5" stroke-dasharray="4 8"/>
-<ellipse cx="170" cy="349" rx="102" ry="13" fill="#b6ccc5"/>
-<!-- Boots and trousers -->
-<g stroke="#26343b" stroke-width="3" stroke-linejoin="round">
-<path d="m124 262 44 1-6 65h-39Z" fill="#424d55"/><path d="m172 263 44-1 1 66h-39Z" fill="#424d55"/>
-<path d="M124 318h38v23h-53q-3-15 15-23Z" fill="#8b6043"/><path d="M178 318h39q18 8 15 23h-54Z" fill="#8b6043"/>
-<!-- Body and sleeves -->
-<path id="sleeve-l" d="M135 182q-23-3-33 17l-17 48 27 10 27-47Z"/>
-<path id="sleeve-r" d="M205 182q23-3 33 17l17 48-27 10-27-47Z"/>
-<path id="hand-l" d="m85 244 25 10-4 13q-5 14-18 6-13-9-3-29Z"/>
-<path id="hand-r" d="m255 244-25 10 4 13q5 14 18 6 13-9 3-29Z"/>
-<path id="coat" d="M137 182h66q16 12 18 34l8 72q-28 11-59 11t-59-11l8-72q2-22 18-34Z"/>
-<path d="M170 190v100" stroke="#26343b" stroke-opacity=".4"/>
-<path d="m137 182 33 28 33-28" fill="#e2dfc9"/>
-<path d="M115 251h110v17H115Z" fill="#805b45"/>
-<rect x="159" y="249" width="22" height="21" rx="3" fill="#eccb81"/>
-<path d="M166 255h9v9h-9Z" fill="#805b45" stroke-width="1"/>
-<!-- Neck, ears and face -->
-<path id="neck" d="M153 157h34v28q-17 13-34 0Z"/>
-<circle id="ear-l" cx="111" cy="131" r="12"/><circle id="ear-r" cx="229" cy="131" r="12"/>
-<rect id="face" x="110" y="77" width="120" height="101" rx="45"/>
-<g fill="#26343b" stroke="none"><ellipse cx="145" cy="132" rx="4" ry="5"/><ellipse cx="195" cy="132" rx="4" ry="5"/></g>
-<path d="M161 151q9 9 18 0" fill="none" stroke-width="2.5" stroke-linecap="round"/>
-<path d="M135 119q9-4 18 0m34 0q9-4 18 0" fill="none" stroke-width="2.3" stroke-linecap="round"/>
-<!-- Hair variants -->
-<g id="hair-crop"><path d="M111 117q-12-39 12-52 18-26 58-16 58 5 50 68l-14-20q-42 9-79-8Z" fill="#47362f"/></g>
-<g id="hair-sweep"><path d="M109 120q-13-43 14-62 34-23 77-10l-7 7q37 11 40 62l-14-11q-7-17-15-25-26 29-71 17Z" fill="#77513b"/></g>
-<g id="hair-curls"><path d="M109 119q-10-10-5-24-14-15 3-30-2-22 20-22 14-18 33-7 20-13 36 2 26-6 33 17 20 9 13 30 8 19-12 34l-11-20q-17 9-30-1-22 14-43-2-18 11-24-2Z" fill="#564339"/></g>
-<!-- Subset accessories -->
-<g id="glasses" fill="none" stroke="#34434b" stroke-width="3"><rect x="128" y="120" width="33" height="24" rx="8"/><rect x="179" y="120" width="33" height="24" rx="8"/><path d="M161 129q9-5 18 0m-51 1-16-4m100 4 16-4"/></g>
-<g id="scarf" fill="#c66b59" stroke="#743f39"><path d="m156 192 38 4-4 49-13-5-13 8Z"/><path d="M133 177q37 16 74 0l-3 22q-34 12-68 0Z"/></g>
-<g id="satchel"><path d="m132 188 70 91" fill="none" stroke="#5d4235" stroke-width="9"/><rect x="190" y="263" width="45" height="40" rx="9" fill="#ae7851"/><path d="M190 274q22 13 45 0v-3q0-8-8-8h-29q-8 0-8 8Z" fill="#c69265"/><circle cx="213" cy="279" r="3" fill="#f4ce81" stroke-width="1"/></g>
-<g id="pin"><path d="m211 213 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1Z" fill="#f5ce74" stroke="#805e32" stroke-width="1.5"/></g>
-</g>
-<!-- Chosen pair of skill emblems -->
-<g id="skill-emblems"><circle cx="139" cy="222" r="13" fill="#f7f5e7" stroke="#26343b" stroke-width="1.5"/><use id="skill-0" x="129" y="212" width="20" height="20"/><circle cx="165" cy="228" r="12" fill="#f7f5e7" stroke="#26343b" stroke-width="1.5"/><use id="skill-1" x="155" y="218" width="20" height="20"/></g>
-<!-- Ordered inventory, attached to belt -->
-<g id="inventory"><g transform="translate(118 263)"><rect width="36" height="34" rx="7" fill="#f9f4dd" stroke="#26343b" stroke-width="2"/><use id="item-0" x="7" y="5" width="22" height="24"/></g><g transform="translate(154 269)"><rect width="36" height="34" rx="7" fill="#f9f4dd" stroke="#26343b" stroke-width="2"/><use id="item-1" x="7" y="5" width="22" height="24"/></g><g transform="translate(190 263)"><rect width="36" height="34" rx="7" fill="#f9f4dd" stroke="#26343b" stroke-width="2"/><use id="item-2" x="7" y="5" width="22" height="24"/></g></g>
-</svg></div>
-<div class="character-data">
-<div class="count-label"><span id="count-heading">Possible adventurers</span><span class="count" id="count">25,920</span></div>
-<div class="code-label"><label for="character-id">Global rank</label><span class="tuple-pill" id="rank-tuple">12-4-2-9</span></div>
-<div class="code-row"><input type="text" id="character-id" aria-describedby="code-hint" spellcheck="false" autocomplete="off"><button id="load">Load</button><button id="copy">Copy</button></div>
-<div class="slider-row"><input type="range" id="rank-slider" min="0" max="25919" value="11945" aria-label="Global character rank slider"></div>
-<p class="hint" id="code-hint">Enter a global rank (0–25919) or four-rank tuple (e.g. 12-4-2-9).</p>
-<div class="stratum-bar" role="group" aria-label="Stratify random draws by accessory count">
-<span>Sample stratum:</span>
-<button type="button" class="stratum-btn" data-stratum="any" aria-pressed="true">Any</button>
-<button type="button" class="stratum-btn" data-stratum="0" aria-pressed="false">k = 0</button>
-<button type="button" class="stratum-btn" data-stratum="1" aria-pressed="false">k = 1</button>
-<button type="button" class="stratum-btn" data-stratum="2" aria-pressed="false">k = 2</button>
-<button type="button" class="stratum-btn" data-stratum="3" aria-pressed="false">k = 3</button>
-<button type="button" class="stratum-btn" data-stratum="4" aria-pressed="false">k = 4</button>
-</div>
-<p class="hint" id="notice" role="status"></p>
-</div>
-</section>
-<div class="controls" id="controls">
-<section class="panel family" id="products">
-<div class="family-head"><div><div class="family-name">Appearance</div><div class="math">Product · 3 × 3 × 3 = 27</div></div><div class="rank-box"><label for="rank-products">Rank</label><input id="rank-products" type="number" min="0" max="26" aria-label="Product rank"><span>/ 26</span></div></div>
-<div class="product"><label>Skin<select id="skin"></select></label><label>Hair<select id="hair"></select></label><label>Coat<select id="coat-choice"></select></label></div>
-</section>
-<section class="panel family" id="combinations">
-<div class="family-head"><div><div class="family-name">Skills</div><div class="math">Combination · C(5, 2) = 10</div></div><div class="rank-box"><label for="rank-combinations">Rank</label><input id="rank-combinations" type="number" min="0" max="9" aria-label="Combination rank"><span>/ 9</span></div></div>
-<div class="options" id="skills"></div><p class="hint">Choose any two skills. Selecting a new one replaces the oldest skill.</p>
-</section>
-<section class="panel family" id="permutations">
-<div class="family-head"><div><div class="family-name">Belt inventory</div><div class="math">Permutation · 3! = 6</div></div><div class="rank-box"><label for="rank-permutations">Rank</label><input id="rank-permutations" type="number" min="0" max="5" aria-label="Permutation rank"><span>/ 5</span></div></div>
-<div id="items" class="perm"></div><p class="hint">Swap adjacent items to change their order.</p>
-</section>
-<section class="panel family" id="subsets">
-<div class="family-head"><div><div class="family-name">Accessories</div><div class="math">Subset · 2⁴ = 16</div></div><div class="rank-box"><label for="rank-subsets">Rank</label><input id="rank-subsets" type="number" min="0" max="15" aria-label="Subset rank"><span>/ 15</span></div></div>
-<div class="options" id="accessories"></div><p class="hint">Wear any, all, or none of these accessories.</p>
-</section>
-</div>
-</div>
-<footer>Powered live by <code>combin</code> (Rust → WebAssembly). Every control calls <code>productRank</code>, <code>combRank</code>, <code>permRank</code>, and <code>subsetRank</code> (then composes the global rank via <code>productRank</code>); every slider step, ID load, or stratified draw calls their <code>*Unrank</code> inverses directly in WASM with zero lookup tables.</footer>
+  <header class="standalone-head">
+    <div>
+      <span class="combin-rpg-eyebrow">Interactive Playground · combin-wasm</span>
+      <h1>From Character to Encounter</h1>
+      <p>Every hero, 4-hero party, and complete tactical combat turn maps to a single 64-bit integer in Rust/WebAssembly.</p>
+    </div>
+    <nav class="tab-bar" role="tablist" aria-label="RPG playground level">
+      <button type="button" class="tab-btn" role="tab" data-tab="forge" aria-selected="true">Character Forge</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="party" aria-selected="false">4-Hero Party</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="encounter" aria-selected="false">Tactical Encounter</button>
+    </nav>
+  </header>
+
+  <section class="tab-pane" data-pane="forge">
+    <div data-rpg-widget="forge" data-initial-rank="19420"></div>
+  </section>
+  <section class="tab-pane" data-pane="party" hidden>
+    <div data-rpg-widget="party"></div>
+  </section>
+  <section class="tab-pane" data-pane="encounter" hidden>
+    <div data-rpg-widget="encounter"></div>
+  </section>
 </main>
-<script type="module">
-import {
-  init,
-  productCount,
-  productRank,
-  productUnrank,
-  combCount,
-  combRank,
-  combUnrank,
-  permCount,
-  permRank,
-  permUnrank,
-  subsetCount,
-  subsetRank,
-  subsetUnrank,
-} from "./assets/combin/dist/browser.js";
-
-if (new URLSearchParams(window.location.search).get("embed") === "1") {
-  document.body.classList.add("embedded");
-  const postHeight = () => {
-    const h = Math.ceil(document.documentElement.scrollHeight);
-    window.parent?.postMessage({ type: "combin-character-height", height: h }, "*");
-  };
-  new ResizeObserver(postHeight).observe(document.body);
-  window.addEventListener("load", postHeight);
-}
-
-const $ = id => document.getElementById(id);
-const families = ["products", "combinations", "permutations", "subsets"];
-const palette = {
-  skin: ["#f1c7a3", "#c99168", "#86573f"],
-  hair: ["crop", "sweep", "curls"],
-  coat: ["#699d86", "#7485b0", "#cb8869"]
-};
-const productLabels = [
-  ["Light", "Warm", "Deep"],
-  ["Crop", "Sweep", "Curls"],
-  ["Forest", "Indigo", "Clay"]
-];
-const skills = ["moon", "leaf", "flame", "wave", "spark"];
-const items = ["key", "potion", "compass"];
-const accessories = ["glasses", "scarf", "satchel", "pin"];
-const labels = id => id[0].toUpperCase() + id.slice(1);
-const icon = id => '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#' + id + '"/></svg>';
-const canonical = arr => arr.slice().sort((a, b) => a - b);
-
-let dims = [27, 10, 6, 16];
-let size = { products: 27, combinations: 10, permutations: 6, subsets: 16 };
-let totalCharacters = 25920;
-let activeStratum = "any";
-const state = {};
-const indices = {};
-let skillOrder = [];
-
-const combinAdapter = {
-  rank(family, selection) {
-    if (family === "products") {
-      return Number(productRank(selection, 3, { repeat: 3, order: "lex" })[0]);
-    }
-    if (family === "combinations") {
-      return Number(combRank(selection, { n: 5, order: "lex" })[0]);
-    }
-    if (family === "permutations") {
-      return Number(permRank(selection, { order: "lex" })[0]);
-    }
-    if (family === "subsets") {
-      const mask = [0, 0, 0, 0];
-      for (const idx of selection) mask[idx] = 1;
-      return Number(subsetRank(mask, { order: "size" })[0]);
-    }
-    throw new RangeError("Unknown family: " + family);
-  },
-  unrank(family, index) {
-    if (family === "products") {
-      return productUnrank(index, 3, { repeat: 3, order: "lex" }).toNumberArray()[0];
-    }
-    if (family === "combinations") {
-      return combUnrank(index, 2, { n: 5, order: "lex" }).toNumberArray()[0];
-    }
-    if (family === "permutations") {
-      return permUnrank(index, 3, "lex").toNumberArray()[0];
-    }
-    if (family === "subsets") {
-      const mask = subsetUnrank(index, 4, "size").toNumberArray()[0];
-      const selected = [];
-      for (let i = 0; i < mask.length; i++) if (mask[i]) selected.push(i);
-      return selected;
-    }
-    throw new RangeError("Unknown family: " + family);
+<script type="module" src="./javascripts/rpg/mount.js"></script>
+<script>
+  const tabs = document.querySelectorAll("[data-tab]");
+  const panes = document.querySelectorAll("[data-pane]");
+  function showTab(name) {
+    tabs.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    panes.forEach((p) => { p.hidden = p.dataset.pane !== name; });
   }
-};
-
-function composeGlobalRank() {
-  const tuple = families.map(f => indices[f]);
-  return Number(productRank(tuple, dims, { order: "lex" })[0]);
-}
-
-function setGlobalRank(globalRank) {
-  if (!Number.isInteger(globalRank) || globalRank < 0 || globalRank >= totalCharacters) {
-    return false;
-  }
-  const tuple = productUnrank(globalRank, dims, { order: "lex" }).toNumberArray()[0];
-  families.forEach((f, i) => setRank(f, tuple[i]));
-  return true;
-}
-
-function setRank(family, rank) {
-  if (!Number.isInteger(rank) || rank < 0 || rank >= size[family]) return false;
-  indices[family] = rank;
-  state[family] = combinAdapter.unrank(family, rank);
-  if (family === "combinations") skillOrder = state[family].slice();
-  return true;
-}
-
-function setSelection(family, selection) {
-  const order = selection.slice();
-  if (family === "combinations" || family === "subsets") selection = canonical(selection);
-  let rank;
-  try {
-    rank = combinAdapter.rank(family, selection);
-  } catch {
-    $("notice").textContent = "That selection is outside the family's domain.";
-    return;
-  }
-  if (!Number.isInteger(rank) || rank < 0 || rank >= size[family]) {
-    $("notice").textContent = "That selection is outside the family's domain.";
-    return;
-  }
-  indices[family] = rank;
-  state[family] = selection;
-  if (family === "combinations") skillOrder = order;
-  render();
-}
-
-function makeOption(parent, label, graphic, pressed, handler) {
-  const button = document.createElement("button");
-  button.className = "option";
-  button.type = "button";
-  button.setAttribute("aria-pressed", String(pressed));
-  button.innerHTML = (graphic ? icon(graphic) : "") + label;
-  button.onclick = handler;
-  parent.append(button);
-}
-
-function setVisible(id, visible) { $(id).style.display = visible ? "" : "none"; }
-function setIcon(id, value) { $(id).setAttribute("href", "#" + value); }
-
-function updateStratumDisplay() {
-  if (activeStratum === "any") {
-    $("count-heading").textContent = "Possible adventurers";
-    $("count").textContent = totalCharacters.toLocaleString("en-US");
-  } else {
-    const k = Number(activeStratum);
-    const stratumCount = Number(productCount([dims[0], dims[1], dims[2], Number(combCount(4, k))]));
-    $("count-heading").textContent = "Stratum C(4, " + k + ") adventurers";
-    $("count").textContent = stratumCount.toLocaleString("en-US");
-  }
-}
-
-function render(noticeText = "") {
-  const [skin, hair, coat] = state.products;
-  for (const id of ["face", "ear-l", "ear-r", "neck", "hand-l", "hand-r"]) $(id).setAttribute("fill", palette.skin[skin]);
-  for (const id of ["coat", "sleeve-l", "sleeve-r"]) $(id).setAttribute("fill", palette.coat[coat]);
-  palette.hair.forEach((h, i) => setVisible("hair-" + h, i === hair));
-  state.combinations.forEach((i, j) => setIcon("skill-" + j, skills[i]));
-  state.permutations.forEach((i, j) => setIcon("item-" + j, items[i]));
-  accessories.forEach((a, i) => setVisible(a, state.subsets.includes(i)));
-
-  ["skin", "hair", "coat-choice"].forEach((id, i) => { $(id).value = state.products[i]; });
-  const skillBox = $("skills"); skillBox.replaceChildren();
-  skills.forEach((skill, i) => {
-    makeOption(skillBox, labels(skill), skill, state.combinations.includes(i), () => {
-      if (!state.combinations.includes(i)) setSelection("combinations", [skillOrder[1], i]);
-    });
-  });
-  const itemBox = $("items"); itemBox.replaceChildren();
-  state.permutations.forEach((item, i) => {
-    if (i > 0) {
-      const button = document.createElement("button");
-      button.className = "swap"; button.type = "button"; button.textContent = "⇄";
-      button.setAttribute("aria-label", "Swap items " + i + " and " + (i + 1));
-      button.onclick = () => {
-        const order = state.permutations.slice();
-        [order[i - 1], order[i]] = [order[i], order[i - 1]];
-        setSelection("permutations", order);
-      };
-      itemBox.append(button);
-    }
-    const tile = document.createElement("div");
-    tile.className = "item";
-    tile.innerHTML = icon(items[item]) + labels(items[item]);
-    itemBox.append(tile);
-  });
-  const accessoryBox = $("accessories"); accessoryBox.replaceChildren();
-  accessories.forEach((a, i) => makeOption(accessoryBox, labels(a), null, state.subsets.includes(i), () => {
-    const current = state.subsets;
-    setSelection("subsets", current.includes(i) ? current.filter(j => j !== i) : [...current, i]);
-  }));
-
-  families.forEach(f => { $("rank-" + f).value = indices[f]; });
-  const globalRank = composeGlobalRank();
-  $("character-id").value = String(globalRank);
-  $("rank-slider").value = String(globalRank);
-  $("rank-tuple").textContent = families.map(f => indices[f]).join("-");
-  $("notice").textContent = noticeText;
-}
-
-function loadId() {
-  const value = $("character-id").value.trim();
-  if (/^\d+$/.test(value)) {
-    const r = Number(value);
-    if (setGlobalRank(r)) { render(); return; }
-    $("notice").textContent = "Global rank must be between 0 and " + (totalCharacters - 1) + ".";
-    return;
-  }
-  const ranks = value.split("-").map(Number);
-  if (!/^\d+-\d+-\d+-\d+$/.test(value) || ranks.some((r, i) => !Number.isInteger(r) || r < 0 || r >= size[families[i]])) {
-    $("notice").textContent = "Use a global rank (0–" + (totalCharacters - 1) + ") or tuple (e.g. 12-4-2-9).";
-    return;
-  }
-  families.forEach((f, i) => setRank(f, ranks[i]));
-  render();
-}
-
-function drawRandomCharacter() {
-  if (activeStratum === "any") {
-    const r = Math.floor(Math.random() * totalCharacters);
-    setGlobalRank(r);
-    render("Uniformly unranked global rank " + r.toLocaleString("en-US") + " in WASM.");
-    return;
-  }
-  const k = Number(activeStratum);
-  const accCount = Number(combCount(4, k));
-  const stratumDims = [dims[0], dims[1], dims[2], accCount];
-  const stratumTotal = Number(productCount(stratumDims));
-  const localRank = Math.floor(Math.random() * stratumTotal);
-  const [rApp, rSkill, rPerm, rComb] = productUnrank(localRank, stratumDims, { order: "lex" }).toNumberArray()[0];
-  setRank("products", rApp);
-  setRank("combinations", rSkill);
-  setRank("permutations", rPerm);
-  const chosen = k === 0 ? [] : combUnrank(rComb, k, { n: 4, order: "lex" }).toNumberArray()[0];
-  const subRank = combinAdapter.rank("subsets", chosen);
-  setRank("subsets", subRank);
-  render("Sampled stratum k = " + k + " (local rank " + localRank.toLocaleString("en-US") + " / " + (stratumTotal - 1).toLocaleString("en-US") + ").");
-}
-
-function bindControls() {
-  ["skin", "hair", "coat-choice"].forEach((id, i) => {
-    const select = $(id);
-    productLabels[i].forEach((label, j) => { select.add(new Option(label, j)); });
-    select.onchange = () => {
-      const selection = state.products.slice();
-      selection[i] = Number(select.value);
-      setSelection("products", selection);
-    };
-  });
-  families.forEach(f => {
-    const field = $("rank-" + f);
-    field.onchange = () => {
-      if (field.value.trim() && setRank(f, Number(field.value))) render();
-      else { field.value = indices[f]; $("notice").textContent = "Rank must be in the displayed range."; }
-    };
-    field.onkeydown = e => { if (e.key === "Enter") field.blur(); };
-  });
-  $("rank-slider").oninput = e => {
-    const r = Number(e.target.value);
-    if (setGlobalRank(r)) render();
-  };
-  $("load").onclick = loadId;
-  $("character-id").onkeydown = e => { if (e.key === "Enter") loadId(); };
-  $("copy").onclick = async () => {
-    const id = $("character-id").value;
-    try { await navigator.clipboard.writeText(id); $("notice").textContent = "Global rank " + id + " copied."; }
-    catch { $("character-id").select(); $("notice").textContent = "Rank selected. Copy it with your keyboard."; }
-  };
-  $("random").onclick = drawRandomCharacter;
-  document.querySelectorAll(".stratum-btn").forEach(btn => {
-    btn.onclick = () => {
-      activeStratum = btn.dataset.stratum;
-      document.querySelectorAll(".stratum-btn").forEach(b => {
-        b.setAttribute("aria-pressed", String(b === btn));
-      });
-      updateStratumDisplay();
-      drawRandomCharacter();
-    };
-  });
-}
-
-async function bootstrap() {
-  try {
-    await init();
-    dims = [
-      Number(productCount(3, 3)),
-      Number(combCount(5, 2)),
-      Number(permCount(3)),
-      Number(subsetCount(4)),
-    ];
-    size = Object.fromEntries(families.map((f, i) => [f, dims[i]]));
-    totalCharacters = Number(productCount(dims));
-    $("rank-slider").max = String(totalCharacters - 1);
-    $("wasm-status").textContent = "combin-wasm ready";
-    bindControls();
-    updateStratumDisplay();
-    const rankParam = new URLSearchParams(window.location.search).get("rank");
-    const initialRank = rankParam !== null && /^\d+$/.test(rankParam) ? Number(rankParam) : 11945;
-    if (!setGlobalRank(initialRank)) setGlobalRank(11945);
-    render();
-  } catch (err) {
-    $("wasm-status").textContent = "WASM unavailable";
-    $("notice").textContent = "Could not load combin-wasm (" + err.message + "). Serve docs over HTTP (e.g. `just serve`).";
-  }
-}
-
-bootstrap();
+  tabs.forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+  window.addEventListener("combin-rpg:send-party", () => showTab("encounter"));
+  const qTab = new URLSearchParams(window.location.search).get("tab");
+  if (qTab && ["forge", "party", "encounter"].includes(qTab)) showTab(qTab);
 </script>
 </body>
 </html>

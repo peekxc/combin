@@ -5,8 +5,6 @@ See the [Products](../sets/product.md) guide for mixed-radix definitions and ord
 === "Python"
 
     ::: combin.product
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 

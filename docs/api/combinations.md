@@ -5,8 +5,6 @@ See the [Combinations](../sets/combinations.md), [Multisets](../specializations/
 === "Python"
 
     ::: combin.combinatorial
-        options:
-          force_inspection: false
 
 === "TypeScript (WASM)"
 
