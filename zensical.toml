@@ -53,6 +53,7 @@ nav = [
 		{"WASM Runtime" = "api/runtime.md"},
 		{"Types" = "api/types.md"}
 	]},
+	{"Playground" = "playground.md"},
 	{"Glossary" = "glossary.md"}
 ]
 
@@ -91,6 +92,7 @@ admonition = { }
 attr_list = { }
 def_list = { }
 footnotes = { }
+md_in_html = { }
 tables = { }
 
 [project.markdown_extensions.toc]

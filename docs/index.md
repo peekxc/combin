@@ -3,9 +3,13 @@ hide:
   - toc
 ---
 
-# `combin`
+```python exec="true" html="true"
+from scripts.build_readme import render_docs_header
 
-`combin` is a combinatorics package for vectorized counting, enumeration, ranking, and unranking over [indexed combinatorial families](sets/index.md)[^1]. Inspired by John Burkardt's `combo` library[^2], it promotes combinatorial constructors familiar from `itertools`—products, combinations, permutations, and more—from single-pass `Iterable`s into lazy `Sequence`s (like Python's `range()`), each supporting random-access indexing, uniform sampling, batched iteration, membership testing, recursive composition, and more.
+print(render_docs_header())
+```
+
+`combin` is a combinatorics package for vectorized counting, enumeration, ranking, and unranking over [indexed combinatorial families](sets/index.md)[^1]. Inspired by John Burkardt's `combo` library[^2], it promotes combinatorial constructors familiar from `itertools`—products, combinations, permutations, and more—from single-pass _iterables_ into _indexed sequences_ (analogous to Python's `range()`), each supporting random access, uniform sampling, batched iteration, membership testing, and recursive composition.
 
 === "Families"
 
@@ -29,11 +33,9 @@ hide:
 
     <p class="combin-mosaic-caption">Hover any card to see its application; click to open its guide.</p>
 
-`combin` pairs `Sequence`-style ergonomics with a NumPy-centric, pure-Rust core built for the **practical scientific computing regime**: moderate ground sets ($n \le 10^4$) and small tuple widths ($k \le 10$) where every rank fits in a 64-bit integer. Running  batch kernels GIL-free over contiguous arrays eliminates the one-at-a-time, boxed-tuple overhead of generators and avoids the heavy throughput cost common to symbolic computer algebra systems that work with arbitrary-precision integers (e.g. [SymPy](https://www.sympy.org/en/index.html), [Sage](https://www.sagemath.org/), [Mathematica](https://www.wolfram.com/mathematica/)).
-
 ## Quickstart
 
-Install `combin` for Python, add the Rust core crate, or build the extension module from source:
+Install `combin` for Python, JavaScript/WebAssembly, or Rust, or build from source:
 
 === "pip"
 
@@ -45,6 +47,12 @@ Install `combin` for Python, add the Rust core crate, or build the extension mod
 
     ```bash
     uv add combin
+    ```
+
+=== "npm (WASM)"
+
+    ```bash
+    npm install combin
     ```
 
 === "Rust"
@@ -60,7 +68,22 @@ Install `combin` for Python, add the Rust core crate, or build the extension mod
     cd combin && just develop
     ```
 
-Create a lazy, indexable view or rank and unrank NumPy arrays directly in Rust across any native family:
+Create a lazy, indexable view or rank and unrank NumPy arrays directly in Rust across any native family—or run these examples live in the [Playground](playground.md):
+
+=== "Combinations"
+
+    ```python exec="on" source="above" result="console"
+    import numpy as np
+    from combin import Combinations, comb_rank, comb_unrank
+
+    C = Combinations(10, k=3, order="lex")
+    print(f"Total 3-combinations: {len(C)}, slice C[10:13]:\n{C[10:13]}")
+
+    ranks = np.array([0, 15, 60, 119], dtype=np.uint64)
+    triples = comb_unrank(ranks, k=3, n=10, order="lex")
+    print("Unranked:\n", triples)
+    print("Recovered ranks:", comb_rank(triples, n=10, order="lex"))
+    ```
 
 === "Products"
 
@@ -76,21 +99,6 @@ Create a lazy, indexable view or rank and unrank NumPy arrays directly in Rust a
     pts = product_unrank(ranks, dims=dims, order="lex")
     print("Unranked:\n", pts)
     print("Recovered ranks:", product_rank(pts, dims=dims, order="lex"))
-    ```
-
-=== "Combinations"
-
-    ```python exec="on" source="above" result="console"
-    import numpy as np
-    from combin import Combinations, comb_rank, comb_unrank
-
-    C = Combinations(10, k=3, order="lex")
-    print(f"Total 3-combinations: {len(C)}, slice C[10:13]:\n{C[10:13]}")
-
-    ranks = np.array([0, 15, 60, 119], dtype=np.uint64)
-    triples = comb_unrank(ranks, k=3, n=10, order="lex")
-    print("Unranked:\n", triples)
-    print("Recovered ranks:", comb_rank(triples, n=10, order="lex"))
     ```
 
 === "Subsets"
@@ -168,6 +176,41 @@ Create a lazy, indexable view or rank and unrank NumPy arrays directly in Rust a
     print("Recovered ranks:", comp_rank(rows, n=5, order="lex"))
     ```
 
+## Design
+
+`combin` targets the **practical vectorized regime** of scientific computing—moderate ground sets ($n \le 10^4$) and small tuple widths ($k \le 10$) where every rank fits in a word-aligned 64-bit integer. Its design sits between two familiar toolsets:
+
+- Unlike Python _generators_ (`itertools`), which yield boxed tuples one at a time without random access, `combin` provides _sequence_-style views and a pure-Rust core, running batch kernels GIL-free over contiguous NumPy arrays.
+- Unlike _computer algebra systems_ ([SymPy](https://www.sympy.org/en/index.html), [Sage](https://www.sagemath.org/), [Mathematica](https://www.wolfram.com/mathematica/)), which prioritize symbolic generality and arbitrary-precision integers, `combin` commits to fixed-width arithmetic for native array throughput.
+
+<div class="grid cards" markdown>
+
+-   **Indexed Families**
+
+    Definitions, `lex`/`colex`/`gray` orderings, and lazy views across 7 native families and 6 extensions.
+
+    [Browse families →](sets/index.md)
+
+-   **Playground**
+
+    Edit parameters and run all 7 Quickstart examples live in WebAssembly or lazy-loaded Pyodide.
+
+    [Open playground →](playground.md)
+
+-   **Applications**
+
+    Worked guides on uniform sampling, nested-loop vectorization, sparse simplicial complexes, and interactive RPG spaces.
+
+    [Read guides →](applications/random_sampling.md)
+
+-   **API Reference**
+
+    Full Python and TypeScript (WASM) signatures, protocols, and runtime setup.
+
+    [View API →](api/combinations.md)
+
+</div>
+
 <div class="combin-aia-badge">
   <a rel="noopener noreferrer" href="https://aiattribution.github.io/statements/AIA-HAb-SeCe-Hin-R-?model=Google%20Neon-v1.0" data-cy="recommended-attribution-statement-text" target="_blank">AIA HAb SeCe Hin R Google Neon v1.0</a>
   <span class="combin-aia-icons" aria-hidden="true">
@@ -180,4 +223,4 @@ Create a lazy, indexable view or rank and unrank NumPy arrays directly in Rust a
 </div>
 
 [^1]: Donald E. Knuth, *The Art of Computer Programming, Volume 4A: Combinatorial Algorithms, Part 1*, Addison-Wesley, 2011; Donald L. Kreher and Douglas R. Stinson, *Combinatorial Algorithms: Generation, Enumeration, and Search*, CRC Press, 1999.
-[^2]: John Burkardt, *COMBO: Combinatorial Routines*, implementing the ranking, unranking, and successor algorithms of Kreher and Stinson.
+[^2]: John Burkardt, *COMBO: Combinatorial Routines*, implementing the ranking, unranking, and successor algorithms of Kreher and Stinson ([Home page](https://people.math.sc.edu/Burkardt/c_src/combo/combo.html)).

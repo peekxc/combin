@@ -18,6 +18,7 @@ def svg_triangle_areas(
     *,
     raw_count: int | None = None,
     k_nn: int | None = None,
+    mesh_only: bool = False,
 ) -> str:
     """Render deduplicated local k-NN triangles colored by area beside the rank-unique pipeline."""
     pts = np.asarray(points, dtype=np.float64)
@@ -28,18 +29,19 @@ def svg_triangle_areas(
     max_idx = int(np.argmax(area_arr))
     max_area = max(float(area_arr[max_idx]), 1e-9)
 
-    w, h = 730, 286
-    left_cx = 178.0
+    w, h = (248, 224) if mesh_only else (730, 286)
+    left_cx = 124.0 if mesh_only else 178.0
     mid = "tri-dedup-arrow"
 
     xmin, ymin = pts.min(axis=0)
     xmax, ymax = pts.max(axis=0)
     span_x = max(float(xmax - xmin), 1e-6)
     span_y = max(float(ymax - ymin), 1e-6)
-    box_w, box_h = 264.0, 204.0
+    box_w, box_h = (224.0, 204.0) if mesh_only else (264.0, 204.0)
     scale = min(box_w / span_x, box_h / span_y)
     ox = left_cx - (span_x * scale) / 2.0
-    oy = 58.0 + (box_h - span_y * scale) / 2.0
+    oy_top = 10.0 if mesh_only else 58.0
+    oy = oy_top + (box_h - span_y * scale) / 2.0
     coords = [
         (
             ox + (float(pts[idx, 0]) - float(xmin)) * scale,
@@ -54,10 +56,10 @@ def svg_triangle_areas(
         svg_open(
             w,
             h,
-            max_width=730,
+            max_width=w,
             label=(
                 f"{n_tris} unique {nn_desc} triangles over {n_pts} points "
-                f"colored by area beside rank-space deduplication pipeline"
+                f"colored by area"
             ),
         ),
         (
@@ -66,28 +68,33 @@ def svg_triangle_areas(
             ".tri-mesh:hover{fill-opacity:0.65;stroke:#0284c7;stroke-width:1.6;}"
             "</style>"
         ),
-        f"<defs>{arrow_marker(mid, '#ea580c', 5.2)}</defs>",
-        (
-            f'<text x="{left_cx:.1f}" y="22" text-anchor="middle" '
-            f'font-size="13.5" font-weight="700" fill="currentColor">'
-            f"Deduplicated Local Triangles (n = {n_pts})</text>"
-        ),
-        (
-            f'<text x="{left_cx:.1f}" y="39" text-anchor="middle" '
-            f'font-size="10.5" fill="#64748b">'
-            f"Shaded by area; max triangle highlighted in blue</text>"
-        ),
-        (
-            '<text x="542" y="22" text-anchor="middle" '
-            'font-size="13.5" font-weight="700" fill="currentColor">'
-            "Rank-Space Deduplication &amp; Areas</text>"
-        ),
-        (
-            f'<text x="542" y="39" text-anchor="middle" '
-            f'font-size="10.5" fill="#64748b">'
-            f"{raw_n:,} raw {nn_desc} triples → {n_tris:,} unique ({ratio:.1f}× reduction)</text>"
-        ),
     ]
+    if not mesh_only:
+        parts.extend(
+            [
+                f"<defs>{arrow_marker(mid, '#ea580c', 5.2)}</defs>",
+                (
+                    f'<text x="{left_cx:.1f}" y="22" text-anchor="middle" '
+                    f'font-size="13.5" font-weight="700" fill="currentColor">'
+                    f"Deduplicated Local Triangles (n = {n_pts})</text>"
+                ),
+                (
+                    f'<text x="{left_cx:.1f}" y="39" text-anchor="middle" '
+                    f'font-size="10.5" fill="#64748b">'
+                    f"Shaded by area; max triangle highlighted in blue</text>"
+                ),
+                (
+                    '<text x="542" y="22" text-anchor="middle" '
+                    'font-size="13.5" font-weight="700" fill="currentColor">'
+                    "Rank-Space Deduplication &amp; Areas</text>"
+                ),
+                (
+                    f'<text x="542" y="39" text-anchor="middle" '
+                    f'font-size="10.5" fill="#64748b">'
+                    f"{raw_n:,} raw {nn_desc} triples → {n_tris:,} unique ({ratio:.1f}× reduction)</text>"
+                ),
+            ]
+        )
 
     # Left panel: draw triangles sorted ascending by area so largest stands out cleanly
     order = np.argsort(area_arr)
@@ -131,6 +138,10 @@ def svg_triangle_areas(
             f'<circle cx="{vx:.1f}" cy="{vy:.1f}" r="{v_r}" fill="{v_fill}" '
             f'stroke="{v_stroke}" stroke-width="1.3" />'
         )
+
+    if mesh_only:
+        parts.append("</svg></div>")
+        return "".join(parts)
 
     # Right top panel: 3-stage deduplication funnel
     boxes = [

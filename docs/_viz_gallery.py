@@ -205,8 +205,14 @@ def gallery_applications(svg_rips_complex_fn) -> str:
         (rx[jj] - rx[ii]) * (ry[kk] - ry[ii]) - (ry[jj] - ry[ii]) * (rx[kk] - rx[ii])
     )
     tri_card_svg = _extract_svg(
-        svg_triangle_areas(pts_ring, uniq_tris, areas, raw_count=len(raw_tris), k_nn=5),
-        crop=(36, 48, 284, 224),
+        svg_triangle_areas(
+            pts_ring,
+            uniq_tris,
+            areas,
+            raw_count=len(raw_tris),
+            k_nn=5,
+            mesh_only=True,
+        )
     )
 
     pts_rips = np.array(

@@ -83,6 +83,10 @@ docs-wasm: js-build
     cp packages/combin/dist/*.js docs/assets/combin/dist/
     cp packages/combin/wasm/combin_wasm.js packages/combin/wasm/combin_wasm_bg.wasm docs/assets/combin/wasm/
 
+# Regenerate README.md programmatically from docs/index.md, docs/sets/index.md, and package metadata
+readme:
+    python3 scripts/build_readme.py
+
 # Build the docs site statically (regenerating TypeDoc Markdown and WASM demo assets first)
 docs: js-docs docs-wasm
     just probe zensical build --clean
