@@ -1,6 +1,6 @@
 {
   "name": "combin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Vectorized combinatorial enumeration, ranking, unranking, and validation powered by Rust and WebAssembly.",
   "license": "Apache-2.0",
   "type": "module",

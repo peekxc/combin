@@ -22,7 +22,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "combin-conn"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "combin-core",
  "combin-hash",
@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "combin-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ndarray",
  "num-integer",
@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "combin-hash"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "combin-core",
  "ndarray",
@@ -48,7 +48,7 @@ dependencies = [
 
 [[package]]
 name = "combin-py"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "combin-core",
  "numpy",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "combin-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "combin-core",
  "ndarray",

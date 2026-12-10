@@ -204,6 +204,73 @@ wasm-check: js-test js-docs
 
 ## Release & distribution recipes
 
+# Bump every package version across Python, Rust workspace, npm/WASM, lockfiles, and README (patch|minor|major|<X.Y.Z>)
+bump part="patch":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    new_ver=$(uv run --no-project python - "$1" <<'PY'
+    import json, pathlib, re, sys, tomllib
+
+    part = sys.argv[1].strip()
+    py_path = pathlib.Path("pyproject.toml")
+    rs_path = pathlib.Path("Cargo.toml")
+    js_path = pathlib.Path("packages/combin/package.json")
+    init_path = pathlib.Path("src/combin/__init__.py")
+
+    versions = {
+        "pyproject.toml": tomllib.loads(py_path.read_text(encoding="utf-8"))["project"]["version"],
+        "Cargo.toml": tomllib.loads(rs_path.read_text(encoding="utf-8"))["workspace"]["package"]["version"],
+        "packages/combin/package.json": json.loads(js_path.read_text(encoding="utf-8"))["version"],
+    }
+
+    if part in ("major", "minor", "patch"):
+        if len(set(versions.values())) != 1:
+            sys.exit(
+                f"Version mismatch across manifests: {versions}\n"
+                "Run `just bump <X.Y.Z>` to align all manifests to an explicit version."
+            )
+        cur = versions["pyproject.toml"]
+        m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", cur)
+        if not m:
+            sys.exit(f"Cannot bump non-X.Y.Z version {cur!r} by {part!r}; pass an explicit version.")
+        major, minor, patch = (int(g) for g in m.groups())
+        if part == "major":
+            new_ver = f"{major + 1}.0.0"
+        elif part == "minor":
+            new_ver = f"{major}.{minor + 1}.0"
+        else:
+            new_ver = f"{major}.{minor}.{patch + 1}"
+    else:
+        new_ver = part.removeprefix("v")
+        if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", new_ver):
+            sys.exit(f"Invalid bump target {part!r}; expected 'major', 'minor', 'patch', or '<X.Y.Z>'.")
+
+    def replace_one(path: pathlib.Path, pattern: str) -> None:
+        text = path.read_text(encoding="utf-8")
+        updated, count = re.subn(
+            pattern,
+            lambda match: f"{match.group(1)}{new_ver}{match.group(3)}",
+            text,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        if count != 1:
+            sys.exit(f"Failed to update version field in {path}")
+        path.write_text(updated, encoding="utf-8")
+
+    replace_one(py_path, r'(^\[project\]\n(?:(?!^\[).*\n)*?^version\s*=\s*")([^"]+)(")')
+    replace_one(rs_path, r'(^\[workspace\.package\]\n(?:(?!^\[).*\n)*?^version\s*=\s*")([^"]+)(")')
+    replace_one(js_path, r'(^\s*"version"\s*:\s*")([^"]+)(")')
+    replace_one(init_path, r'(^\s*__version__\s*=\s*")([^"]+)(")')
+    print(new_ver)
+    PY
+    )
+    cargo update --workspace --offline
+    uv lock --offline 2>/dev/null || uv lock
+    just readme
+    just version-check "$new_ver"
+    echo "Bumped all packages to ${new_ver}"
+
 # Verify package versions match across pyproject.toml, Cargo.toml, and packages/combin/package.json
 version-check expected="":
     #!/usr/bin/env bash

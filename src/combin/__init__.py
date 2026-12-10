@@ -5,7 +5,7 @@ import importlib.metadata
 try:
     __version__ = importlib.metadata.version("combin")
 except importlib.metadata.PackageNotFoundError:
-    __version__ = "0.2.0"
+    __version__ = "0.2.1"
 
 from .balseq import (
     BalancedSequences,

@@ -9,7 +9,7 @@
 <p>
   <a href="https://github.com/peekxc/combin/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/peekxc/combin/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=" alt="CI"></a>
   <a href="https://github.com/peekxc/combin/actions/workflows/docs.yml"><img src="https://img.shields.io/github/actions/workflow/status/peekxc/combin/docs.yml?branch=main&style=flat-square&logo=zensical&logoColor=white&label=" alt="Docs"></a>
-  <a href="https://github.com/peekxc/combin/releases"><img src="https://img.shields.io/badge/-v0.2.0-ea580c?style=flat-square&logo=pypi&logoColor=white" alt="Version 0.2.0"></a>
+  <a href="https://github.com/peekxc/combin/releases"><img src="https://img.shields.io/badge/-v0.2.1-ea580c?style=flat-square&logo=pypi&logoColor=white" alt="Version 0.2.1"></a>
   <a href="https://github.com/peekxc/combin/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/-3.12--3.14-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.12-3.14"></a>
   <a href="https://github.com/peekxc/combin/tree/main/crates/combin-core"><img src="https://img.shields.io/badge/-combin--core-dea584?style=flat-square&logo=rust&logoColor=black" alt="Rust combin-core"></a>
   <a href="https://peekxc.github.io/combin/playground/"><img src="https://img.shields.io/badge/-75.1%20KB%20gzip-654ff0?style=flat-square&logo=webassembly&logoColor=white" alt="WASM 75.1 KB gzip"></a>
