@@ -1,5 +1,7 @@
 # Random Sampling
 
+--8<-- "docs/_includes/attribution.html"
+
 Scientific simulations, randomized algorithms, and experimental sweeps frequently require drawing $B$ uniform samples from a large discrete space $\mathcal{C}$ without materializing all $N = \lvert \mathcal{C} \rvert$ elements. Enumerating the entire space first costs $O(N)$ time and memory, whereas custom Python loops struggle with duplicates under without-replacement sampling and break down for families that NumPy cannot sample directly.
 
 Because every indexed family in `combin` defines an exact [unranking](../glossary.md#unranking) bijection $\operatorname{unrank} : \{0, \dots, N - 1\} \to \mathcal{C}$, uniform sampling reduces to drawing integers in the [rank](../glossary.md#rank) interval $[0, N)$ and decoding only the sampled rows:

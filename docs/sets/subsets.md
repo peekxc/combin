@@ -1,5 +1,7 @@
 # Subsets
 
+--8<-- "docs/_includes/attribution.html"
+
 The [**power set**](https://en.wikipedia.org/wiki/Power_set) $\mathcal{P}(X)$ of a finite set $X$ is the family of all subsets of $X$ of every cardinality $k \in \{0, 1, \dots, \lvert X \rvert\}$:
 
 $$

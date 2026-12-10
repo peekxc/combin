@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Iterator, Sequence
 from math import comb
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -16,8 +16,8 @@ from .utility import (
     normalize_ground_set,
 )
 
-CombOrder: TypeAlias = Literal["lex", "colex", "gray"]
-MultisetOrder: TypeAlias = Literal["lex", "colex"]
+type CombOrder = Literal["lex", "colex", "gray"]
+type MultisetOrder = Literal["lex", "colex"]
 
 
 def comb_count(n: int, k: int) -> int:

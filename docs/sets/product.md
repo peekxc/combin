@@ -1,5 +1,7 @@
 # Products
 
+--8<-- "docs/_includes/attribution.html"
+
 The $k$-arity [**Cartesian product**](https://en.wikipedia.org/wiki/Cartesian_product) of $k$ sets $X_0, X_1, \dots, X_{k-1}$ is the set of all ordered $k$-tuples formed by choosing one element from each set:
 
 $$

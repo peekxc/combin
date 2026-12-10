@@ -1,5 +1,7 @@
 # Indexed Families
 
+--8<-- "docs/_includes/attribution.html"
+
 Every combinatorial structure in `combin` is represented *implicitly* as an indexed number system that maps objects bijectively to contiguous 0-based integer ranks without materializing elements in memory. This overview summarizes the shared computational interface, the lazy [`IndexedFamily`][combin.utility.IndexedFamily] view protocol and [`DisjointUnion`][combin.utility.DisjointUnion] combinator, and the full catalog of native families and extensions.
 
 ## Indexed Family Abstraction

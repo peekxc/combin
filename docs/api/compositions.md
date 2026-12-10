@@ -1,5 +1,7 @@
 # Compositions
 
+--8<-- "docs/_includes/attribution.html"
+
 See the [Compositions](../sets/compositions.md) guide for the stars-and-bars divider bijection.
 
 === "Python"

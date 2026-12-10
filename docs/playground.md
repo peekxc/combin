@@ -5,6 +5,8 @@ hide:
 
 # Playground
 
+--8<-- "docs/_includes/attribution.html"
+
 Interactive examples backed by `combin-wasm` (and optional lazy-loaded Pyodide for Python).
 
 <div data-wasm-playground></div>

@@ -16,7 +16,6 @@ export PATH := venv_bin + path_sep + env("PATH")
 src := "src"
 
 # Run every quality gate (Rust + Python).
-[default]
 check: rust-check lint types imports complexity clones test
 
 
@@ -39,6 +38,12 @@ probe tool *args:
 lint:
     just probe ruff check .
     just probe ruff format --check .
+
+# Auto-format Rust and Python sources
+format:
+    cargo fmt --all
+    just probe ruff check --fix .
+    just probe ruff format .
 
 # Type-checking
 types:
@@ -91,9 +96,17 @@ readme:
 docs: js-docs docs-wasm
     just probe zensical build --clean
 
-# Serve the docs with live reload.
-serve: docs-wasm
-    just probe zensical serve
+in_container := if path_exists("/.dockerenv") == "true" { "true" } else if env("REMOTE_CONTAINERS", "") != "" { "true" } else if env("CODESPACES", "") != "" { "true" } else { "false" }
+default_serve_addr := if in_container == "true" { "0.0.0.0:8000" } else { "localhost:8000" }
+
+# Serve the docs with live reload (localhost:8000 locally; 0.0.0.0:8000 inside containers).
+serve addr=default_serve_addr *args: docs-wasm
+    @addr="$1"; shift; \
+    if [ "${addr#0.0.0.0:}" != "$addr" ]; then \
+        just probe zensical serve --dev-addr "$addr" --external-origin "http://localhost:${addr#0.0.0.0:}" "$@"; \
+    else \
+        just probe zensical serve --dev-addr "$addr" "$@"; \
+    fi
 
 # Build source and wheel distributions
 build *args:
@@ -163,7 +176,7 @@ develop *args:
 # Build the universal WebAssembly binary and wasm-bindgen JS/TS glue into packages/combin/wasm
 wasm-build:
     cargo build -p combin-wasm --target wasm32-unknown-unknown --profile wasm-release
-    wasm-bindgen --target web --out-dir packages/combin/wasm target/wasm32-unknown-unknown/wasm-release/combin_wasm.wasm
+    wasm-bindgen --target web --out-dir packages/combin/wasm "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/wasm-release/combin_wasm.wasm"
 
 # Install JavaScript/TypeScript tooling dependencies for packages/combin
 js-setup:

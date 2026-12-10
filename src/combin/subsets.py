@@ -1,7 +1,7 @@
 """Contains functions and lazy views for enumerating, ranking, unranking, and checking power-set subsets as binary indicator matrices."""
 
 from collections.abc import Iterator, Sequence
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -16,7 +16,7 @@ from .utility import (
     unrank_scalar_or_1d,
 )
 
-SubsetOrder: TypeAlias = Literal["lex", "colex", "gray", "size"]
+type SubsetOrder = Literal["lex", "colex", "gray", "size"]
 _SUBSET_ORDERS = ("lex", "colex", "gray", "size")
 
 

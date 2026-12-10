@@ -1,5 +1,7 @@
 # Balanced Sequences
 
+--8<-- "docs/_includes/attribution.html"
+
 A **balanced sequence** (or [**Dyck word**](https://en.wikipedia.org/wiki/Dyck_language), named after Walther von Dyck) of order $n$ is a binary sequence of $n$ zeros (`0`, an opening bracket `(` or up-step $+1$) and $n$ ones (`1`, a closing bracket `)` or down-step $-1$). No prefix may contain more ones than zeros[^1]:
 
 $$

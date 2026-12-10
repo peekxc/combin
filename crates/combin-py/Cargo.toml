@@ -13,5 +13,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 combin-core = { path = "../combin-core" }
-pyo3 = { version = "0.23", features = ["extension-module", "abi3-py310"] }
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py312"] }
 numpy = "0.23"

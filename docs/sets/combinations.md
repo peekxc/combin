@@ -1,5 +1,7 @@
 # Combinations
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**$k$-combination**](https://en.wikipedia.org/wiki/Combination) (or **$k$-subset**) of a set $X$ is an unordered selection of $k$ distinct elements from $X$ without replacement:
 
 $$

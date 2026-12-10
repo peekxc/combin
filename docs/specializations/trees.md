@@ -1,5 +1,7 @@
 # Trees
 
+--8<-- "docs/_includes/attribution.html"
+
 A **labeled tree** on $n$ vertices is a connected, acyclic undirected graph with $n - 1$ edges. Its [**Prüfer sequence**](https://en.wikipedia.org/wiki/Pr%C3%BCfer_sequence) (introduced by Heinz Prüfer in 1918) is the unique $(n - 2)$-tuple obtained by repeatedly pruning the largest-labeled leaf and recording its neighbor[^1]:
 
 $$

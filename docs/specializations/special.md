@@ -1,5 +1,7 @@
 # Binomial
 
+--8<-- "docs/_includes/attribution.html"
+
 The [**binomial coefficient**](https://en.wikipedia.org/wiki/Binomial_coefficient) counts the number of $k$-element subsets of an $n$-element set:
 
 $$

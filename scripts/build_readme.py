@@ -6,12 +6,12 @@ import gzip
 import pathlib
 import re
 import textwrap
-from urllib.parse import quote
-
 import tomllib
+from urllib.parse import quote
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS_INDEX = ROOT / "docs" / "index.md"
+ATTRIBUTION_HTML = ROOT / "docs" / "_includes" / "attribution.html"
 SETS_INDEX = ROOT / "docs" / "sets" / "index.md"
 PYPROJECT = ROOT / "pyproject.toml"
 WASM_CANDIDATES = (
@@ -38,7 +38,7 @@ def _load_metadata() -> tuple[str, str]:
     py_range = (
         f"{py_vers[0][0]}.{py_vers[0][1]}--{py_vers[-1][0]}.{py_vers[-1][1]}"
         if len(py_vers) >= 2
-        else "3.10+"
+        else "3.12+"
     )
     return version, py_range
 
@@ -101,24 +101,25 @@ def _parse_docs_index() -> dict[str, object]:
     """Extract prose, install tabs, quickstart tabs, footnotes, and AIA link from docs/index.md."""
     raw = DOCS_INDEX.read_text(encoding="utf-8")
     body = re.sub(r"^---\n.*?\n---\n+", "", raw, flags=re.DOTALL)
+    clean_body = re.sub(r'^--8<--\s+"[^"]+"\n*', "", body, flags=re.MULTILINE)
 
     p1_match = re.search(
         r'(?:render_docs_header\(\)\)\n+```|^# `combin`)\n+(.*?)\n+=== "Families"',
-        body,
+        clean_body,
         re.DOTALL | re.MULTILINE,
     )
     p1 = _rewrite_doc_links(p1_match.group(1).strip()) if p1_match else ""
 
     p2_match = re.search(
-        r'## Design\n+(.*?)(?:\n+<div class="grid cards"|\n+<div class="combin-aia-badge"|\n+\[\^1\]:)',
-        body,
+        r'## Design\n+(.*?)(?:\n+<div class="grid cards"|\n+## Authorship & Attribution|\n+\[\^1\]:)',
+        clean_body,
         re.DOTALL,
     )
     p2 = _rewrite_doc_links(p2_match.group(1).strip()) if p2_match else ""
 
     qs_match = re.search(
-        r'## Quickstart\n+(.*?)(?:\n+## Design|\n+<div class="combin-aia-badge"|\n+\[\^1\]:)',
-        body,
+        r"## Quickstart\n+(.*?)(?:\n+## Design|\n+## Authorship & Attribution|\n+\[\^1\]:)",
+        clean_body,
         re.DOTALL,
     )
     qs_block = qs_match.group(1) if qs_match else ""
@@ -132,10 +133,13 @@ def _parse_docs_index() -> dict[str, object]:
         k: _strip_markdown_exec(v) for k, v in all_tabs.items() if k not in install_keys
     }
 
-    aia_match = re.search(r'<a[^>]+href="([^"]+)"[^>]*>(AIA[^<]+)</a>', body)
+    aia_source = body
+    if ATTRIBUTION_HTML.exists():
+        aia_source = ATTRIBUTION_HTML.read_text(encoding="utf-8")
+    aia_match = re.search(r'<a[^>]+href="([^"]+)"[^>]*>(AIA[^<]+)</a>', aia_source)
     aia = (aia_match.group(2).strip(), aia_match.group(1)) if aia_match else None
 
-    footnotes = re.findall(r"^\[\^\d+\]:.*$", body, re.MULTILINE)
+    footnotes = re.findall(r"^\[\^\d+\]:.*$", clean_body, re.MULTILINE)
     return {
         "p1": p1,
         "p2": p2,

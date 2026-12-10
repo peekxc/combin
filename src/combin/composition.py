@@ -1,7 +1,7 @@
 """Contains functions for counting, enumerating, ranking, unranking, and checking integer compositions."""
 
 from collections.abc import Iterator
-from typing import Literal, TypeAlias
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike, NDArray
 from . import _core
 from .utility import _IndexedArrayView, ensure, enum_ranks
 
-CompOrder: TypeAlias = Literal["lex", "colex"]
+type CompOrder = Literal["lex", "colex"]
 
 
 def comp_count(n: int, k: int) -> int:

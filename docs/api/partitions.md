@@ -1,5 +1,7 @@
 # Partitions
 
+--8<-- "docs/_includes/attribution.html"
+
 See the [Partitions](../sets/partitions.md) guide for Restricted Standard Form and the dynamic programming recurrence.
 
 === "Python"

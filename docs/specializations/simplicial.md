@@ -1,5 +1,7 @@
 # Simplicial
 
+--8<-- "docs/_includes/attribution.html"
+
 An abstract [**$(k - 1)$-simplex**](https://en.wikipedia.org/wiki/Simplex) on a vertex set $V$ is a non-empty $k$-element subset of vertices. The [**simplicial boundary operator**](https://en.wikipedia.org/wiki/Simplicial_homology#Boundaries_and_cycles) $\partial_{k-1}$ maps each oriented $(k - 1)$-simplex $\sigma = [c_0, c_1, \dots, c_{k-1}]$ to the alternating sum of its $k$ codimension-1 faces[^1]:
 
 $$

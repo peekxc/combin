@@ -1,7 +1,7 @@
 """Contains functions for enumerating, ranking, unranking, and checking 0-based permutations and k-arrangements."""
 
 from collections.abc import Iterator, Sequence
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -15,7 +15,7 @@ from .utility import (
     normalize_ground_set,
 )
 
-PermOrder: TypeAlias = Literal["lex", "gray"]
+type PermOrder = Literal["lex", "gray"]
 
 
 def perm_check(p: ArrayLike) -> bool:

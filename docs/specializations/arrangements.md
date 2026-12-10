@@ -1,5 +1,7 @@
 # Arrangements
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**$k$-arrangement**](https://en.wikipedia.org/wiki/Partial_permutation) (or **$k$-permutation without replacement**) of a set $X$ is an ordered $k$-tuple of distinct elements drawn from $X$[^1]:
 
 $$

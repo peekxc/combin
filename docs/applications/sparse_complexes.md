@@ -1,5 +1,7 @@
 # Sparse Simplicial Complexes
 
+--8<-- "docs/_includes/attribution.html"
+
 Given a finite point cloud $X = \{x_0, \dots, x_{n-1}\}$ from sensor locations, molecular conformations, or high-dimensional embeddings, raw pairwise distances do not directly reveal global shape such as connected clusters, closed loops, or enclosed voids. In topological data analysis (TDA), a [simplicial complex](https://en.wikipedia.org/wiki/Simplicial_complex) turns proximity measurements into a discrete hierarchy of vertices ($0$-simplices), edges ($1$-simplices), triangles ($2$-simplices), and higher-dimensional $(k - 1)$-simplices so that connectivity, holes, and spectral operators such as Hodge Laplacians can be computed with sparse linear algebra.
 
 On $n$ vertices, every $(k - 1)$-simplex is an unordered $k$-element vertex subset, giving $\binom{n}{k}$ possible simplices in dimension $k - 1$. At a local scale radius $\varepsilon > 0$, however, only a sparse active subset of size $N_k \ll \binom{n}{k}$ appears. Representing each active $(k - 1)$-simplex by its 64-bit combinadic [rank](../glossary.md#rank) rather than a Python vertex tuple or pointer-heavy tree node provides three practical advantages:

@@ -20,24 +20,38 @@ jobs:
   build:
     name: Build docs site
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.13"
     steps:
       - uses: actions/checkout@v4
+      - name: Detect optional WASM crate
+        id: wasm
+        run: |
+          if [ -f crates/combin-wasm/Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Read pinned wasm-bindgen version
+        if: steps.wasm.outputs.present == 'true'
         id: wb
         run: |
           ver=$(grep -oE 'wasm-bindgen = "=?[0-9.]+"' crates/combin-wasm/Cargo.toml | grep -oE '[0-9.]+')
           echo "version=${ver}" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@v2
+      - if: steps.wasm.outputs.present == 'true'
+        uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
-      - uses: pnpm/action-setup@v4
+      - if: steps.wasm.outputs.present == 'true'
+        uses: pnpm/action-setup@v4
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - if: steps.wasm.outputs.present == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: pnpm
@@ -47,11 +61,13 @@ jobs:
           enable-cache: true
           python-version: "3.13"
       - uses: extractions/setup-just@v3
-      - name: Install Python, Rust extension, and JS tooling
+      - name: Install JS tooling (when WASM present)
+        if: steps.wasm.outputs.present == 'true'
+        run: just js-setup
+      - name: Install Python and Rust extension
         run: |
           just setup
           just develop
-          just js-setup
       - name: Build documentation via justfile
         run: just docs
       - uses: actions/configure-pages@v5

@@ -1,7 +1,7 @@
 """Contains functions and lazy views for enumerating, ranking, unranking, and checking Cartesian products."""
 
 from collections.abc import Iterable, Iterator, Sequence
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, DTypeLike, NDArray
@@ -23,7 +23,7 @@ from .utility import (
     view_getitem,
 )
 
-ProductOrder: TypeAlias = Literal["lex", "colex", "gray"]
+type ProductOrder = Literal["lex", "colex", "gray"]
 _PRODUCT_ORDERS = ("lex", "colex", "gray")
 
 

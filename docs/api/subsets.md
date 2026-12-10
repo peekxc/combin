@@ -1,5 +1,7 @@
 # Subsets
 
+--8<-- "docs/_includes/attribution.html"
+
 See the [Subsets](../sets/subsets.md) guide for binary indicator representations and orderings.
 
 === "Python"

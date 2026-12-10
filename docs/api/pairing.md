@@ -1,5 +1,7 @@
 # Pairing
 
+--8<-- "docs/_includes/attribution.html"
+
 See the [Pairing](../specializations/pairing.md) guide for Cantor, Szudzik, Rosenberg–Strong, and Morton curves.
 
 === "Python"

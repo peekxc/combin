@@ -5,6 +5,8 @@ hide:
 
 # RPG 2: Encounters
 
+--8<-- "docs/_includes/attribution.html"
+
 In [RPG 1: Characters](character_creator.md), we combined `Products`, `Permutations`, `Combinations`, `Subsets`, and `DisjointUnion` to represent individual RPG heroes—separating visual cosmetics from the $656$ gameplay **combat builds** (class, equipped skills, and relics).
 
 Building individual heroes is only the first layer of an RPG. As soon as you start balancing combat or testing game mechanics, every interesting question operates *on top of* heroes: which builds counter one another in a 1v1 duel, how do you draft and refine a 4-hero party, and how does a team's turn order, resource budget, and action selection play out against enemy packs? Because every lazy view in `combin` accepts another `IndexedFamily` directly as its ground set, we can model matchups, parties, and entire combat turns using the exact same primitives—without materializing lookup tables or writing custom nested loops.

@@ -1,5 +1,7 @@
 # Partitions
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**restricted integer partition**](https://en.wikipedia.org/wiki/Integer_partition) of a positive integer $n$ into $k$ parts expresses $n$ as an unordered sum of $k$ positive integers[^1]. Ordering the summands in non-decreasing **[Restricted Standard Form (RSF)](../glossary.md#rsf)** selects a unique canonical $k$-tuple for each partition:
 
 $$

@@ -1,13 +1,13 @@
 """Contains shared validation utilities, canonical array type aliases, and the IndexedFamily protocol."""
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from typing import Any, Protocol, TypeAlias, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 from numpy.typing import ArrayLike, DTypeLike, NDArray
 
-IntArray: TypeAlias = NDArray[np.int64]
-UIntArray: TypeAlias = NDArray[np.uint64]
+type IntArray = NDArray[np.int64]
+type UIntArray = NDArray[np.uint64]
 
 
 @runtime_checkable

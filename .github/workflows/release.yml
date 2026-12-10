@@ -76,12 +76,12 @@ jobs:
           python-version: "3.13"
       - if: matrix.native_test
         uses: extractions/setup-just@v3
-      - name: Smoke-test ABI3 wheel on Python 3.10 and 3.13
+      - name: Smoke-test ABI3 wheel on Python 3.12 and 3.13
         if: matrix.native_test
         shell: bash
         run: |
           for whl in dist/*.whl; do
-            just test-wheel "$whl" 3.10
+            just test-wheel "$whl" 3.12
             just test-wheel "$whl" 3.13
           done
       - uses: actions/upload-artifact@v4
@@ -122,12 +122,12 @@ jobs:
         with:
           target: ${{ matrix.target }}
           args: --release --out dist
-      - name: Smoke-test ABI3 wheel on Python 3.10 and 3.13
+      - name: Smoke-test ABI3 wheel on Python 3.12 and 3.13
         if: matrix.native_test
         shell: bash
         run: |
           for whl in dist/*.whl; do
-            just test-wheel "$whl" 3.10
+            just test-wheel "$whl" 3.12
             just test-wheel "$whl" 3.13
           done
       - uses: actions/upload-artifact@v4
@@ -160,11 +160,11 @@ jobs:
         with:
           target: ${{ matrix.target }}
           args: --release --out dist
-      - name: Smoke-test ABI3 wheel on Python 3.10 and 3.13
+      - name: Smoke-test ABI3 wheel on Python 3.12 and 3.13
         shell: bash
         run: |
           for whl in dist/*.whl; do
-            just test-wheel "$whl" 3.10
+            just test-wheel "$whl" 3.12
             just test-wheel "$whl" 3.13
           done
       - uses: actions/upload-artifact@v4

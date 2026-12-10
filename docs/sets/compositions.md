@@ -1,5 +1,7 @@
 # Compositions
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**weak integer composition**](https://en.wikipedia.org/wiki/Composition_(combinatorics)) of a non-negative integer $n$ into $k$ parts is an ordered $k$-tuple of non-negative integers summing to $n$[^1]:
 
 $$

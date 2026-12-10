@@ -1,5 +1,7 @@
 # Multisets
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**$k$-multiset**](https://en.wikipedia.org/wiki/Multiset) (or **$k$-combination with replacement**) drawn from a set $X$ is an unordered selection of $k$ elements from $X$ in which repetitions are permitted[^1]. Labeling the elements of an $n$-element set $X$ by $\{0, 1, \dots, n - 1\}$ gives each $k$-multiset a unique non-decreasing tuple representation:
 
 $$

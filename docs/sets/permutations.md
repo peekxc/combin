@@ -1,5 +1,7 @@
 # Permutations
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**permutation**](https://en.wikipedia.org/wiki/Permutation) of a finite set $X$ is a bijection from $X$ to itself, or equivalently an ordered arrangement of all elements of $X$ without repetition:
 
 $$

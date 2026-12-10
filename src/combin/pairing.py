@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from itertools import count
-from typing import Literal, TypeAlias
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -10,7 +10,7 @@ from numpy.typing import ArrayLike, NDArray
 from . import _core
 from .utility import ensure
 
-PairingMethod: TypeAlias = Literal["cantor", "szudzik", "rosenberg_strong", "morton"]
+type PairingMethod = Literal["cantor", "szudzik", "rosenberg_strong", "morton"]
 
 
 def _as_pairs_2d(pairs: ArrayLike) -> NDArray[np.int64]:

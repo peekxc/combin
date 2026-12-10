@@ -5,6 +5,8 @@ hide:
 
 # RPG 1: Characters
 
+--8<-- "docs/_includes/attribution.html"
+
 Most combinatorics introductions start with letters or balls in urns, which makes it easy to miss where these structures appear in real software. In a role-playing game (RPG), almost every customization menu—appearance pickers, color palettes, skill loadouts, and gear toggles—is already a combinatorial family in disguise.
 
 You do not need combinatorics just to roll one random hero or serialize a save file as JSON. Where [indexed families](../sets/index.md#indexed-family-abstraction) pay off is when every valid configuration maps reversibly to a single 0-based integer rank $r \in \{0, \dots, N - 1\}$ with no lookup tables:

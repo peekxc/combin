@@ -1,5 +1,7 @@
 # Vectorizing Nested Loops
 
+--8<-- "docs/_includes/attribution.html"
+
 Even seasoned NumPy developers who routinely replace loops with array expressions tend to fall back to Python `for` loops once calculations become sufficiently _nested_. NumPy's [broadcasting rules](https://numpy.org/doc/stable/user/basics.broadcasting.html) handle pairwise expressions easily, yet broadcasting across $k$-dimensional tensors grows rapidly in memory and becomes hard to reason about for $k \ge 3$.
 
 This guide shows how to flatten nested $k$-tuple loops into vectorized 1D array expressions, stream them in cache-sized chunks with bounded memory, and deduplicate overlapping local neighborhoods in rank space.

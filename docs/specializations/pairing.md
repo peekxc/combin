@@ -1,5 +1,7 @@
 # Pairing
 
+--8<-- "docs/_includes/attribution.html"
+
 A [**pairing function**](https://en.wikipedia.org/wiki/Pairing_function) is a computable bijection between the two-dimensional lattice of non-negative integer pairs and the natural numbers[^1]:
 
 $$

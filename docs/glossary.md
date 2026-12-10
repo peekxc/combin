@@ -1,5 +1,7 @@
 # Glossary and Symbol Registry
 
+--8<-- "docs/_includes/attribution.html"
+
 This page collects the formal definitions and mathematical notation shared across the `combin` documentation.
 
 ## Symbol Registry

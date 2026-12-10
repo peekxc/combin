@@ -10,7 +10,7 @@
   <a href="https://github.com/peekxc/combin/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/peekxc/combin/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=" alt="CI"></a>
   <a href="https://github.com/peekxc/combin/actions/workflows/docs.yml"><img src="https://img.shields.io/github/actions/workflow/status/peekxc/combin/docs.yml?branch=main&style=flat-square&logo=zensical&logoColor=white&label=" alt="Docs"></a>
   <a href="https://github.com/peekxc/combin/releases"><img src="https://img.shields.io/badge/-v0.2.0-ea580c?style=flat-square&logo=pypi&logoColor=white" alt="Version 0.2.0"></a>
-  <a href="https://github.com/peekxc/combin/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/-3.10--3.14-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10-3.14"></a>
+  <a href="https://github.com/peekxc/combin/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/-3.12--3.14-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.12-3.14"></a>
   <a href="https://github.com/peekxc/combin/tree/main/crates/combin-core"><img src="https://img.shields.io/badge/-combin--core-dea584?style=flat-square&logo=rust&logoColor=black" alt="Rust combin-core"></a>
   <a href="https://peekxc.github.io/combin/playground/"><img src="https://img.shields.io/badge/-75.1%20KB%20gzip-654ff0?style=flat-square&logo=webassembly&logoColor=white" alt="WASM 75.1 KB gzip"></a>
   <a href="https://github.com/peekxc/combin/blob/main/LICENSE"><img src="https://img.shields.io/badge/-Apache--2.0-16a34a?style=flat-square&logo=apache&logoColor=white" alt="Apache-2.0 License"></a>
@@ -29,7 +29,7 @@
 
 `combin` is a combinatorics package for vectorized counting, enumeration, ranking, and unranking over [indexed combinatorial families](https://peekxc.github.io/combin/sets/)[^1]. Inspired by John Burkardt's `combo` library[^2], it promotes combinatorial constructors familiar from `itertools`—products, combinations, permutations, and more—from single-pass _iterables_ into _indexed sequences_ (analogous to Python's `range()`), each supporting random access, uniform sampling, batched iteration, membership testing, and recursive composition.
 
-`combin` targets the **practical vectorized regime** of scientific computing—moderate ground sets ($n \le 10^4$) and small tuple widths ($k \le 10$) where every rank fits in a word-aligned 64-bit integer. Its design sits between two familiar toolsets:
+`combin` targets the **practical vectorized regime** of scientific computing—moderate ground sets ($n \le 10^4$) and small tuple widths ($k \le 10$) where every rank fits in a 64-bit integer. Its design sits between two familiar toolsets:
 
 - Unlike Python _generators_ (`itertools`), which yield boxed tuples one at a time without random access, `combin` provides _sequence_-style views and a pure-Rust core, running batch kernels GIL-free over contiguous NumPy arrays.
 - Unlike _computer algebra systems_ ([SymPy](https://www.sympy.org/en/index.html), [Sage](https://www.sagemath.org/), [Mathematica](https://www.wolfram.com/mathematica/)), which prioritize symbolic generality and arbitrary-precision integers, `combin` commits to fixed-width arithmetic for native array throughput.
